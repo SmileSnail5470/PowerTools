@@ -6,25 +6,20 @@ from pathlib import Path
 from typing import Optional
 from PySide6.QtCore import Qt, QPoint, QRect, Signal, Property, QPropertyAnimation, QEasingCurve, QTimer, QVariantAnimation
 from PySide6.QtWidgets import (
-    QVBoxLayout, QWidget, QLabel, QHBoxLayout, QStackedWidget, QStackedLayout,
-    QLineEdit, QFileDialog, QButtonGroup, QPushButton, QFrame, QGridLayout, QScrollArea,
-    QMessageBox, QGraphicsOpacityEffect, QGraphicsDropShadowEffect, QSizePolicy
+    QVBoxLayout, QWidget, QLabel, QHBoxLayout, QStackedWidget, QStackedLayout, QLineEdit, QFileDialog, QButtonGroup, QPushButton, 
+    QFrame, QGridLayout, QScrollArea, QMessageBox, QGraphicsDropShadowEffect, QSizePolicy
 )
 from PySide6.QtGui import QFont, QColor, QAction, QPixmap, QPainter, QLinearGradient, QRadialGradient, QPen, QPainterPath
-
 from app.ui.library.qfluentwidgets import (
-    setFont, HeaderCardWidget, ScrollArea, PushButton, CaptionLabel, FlowLayout,
-    LineEdit, FluentIcon, TeachingTip, InfoBarIcon, TeachingTipTailPosition,
-    MessageBox
+    setFont, HeaderCardWidget, ScrollArea, PushButton, CaptionLabel, FlowLayout, LineEdit, FluentIcon, TeachingTip, InfoBarIcon, 
+    TeachingTipTailPosition, MessageBox
 )
-
 from app.ui.widgets.gradient_header_widget import GradientHeader
 from app.ui.widgets.custom_card_group_widget import StyleCard
 from app.ui.widgets.image_preview_widget import SyncImageViewer, ImageNavigationWidget
 from app.ui.widgets.status_bar_widget import StatusInfoWidget
 from app.ui.widgets.task_info_messagebox_widget import TaskInfoMessageBox
 from app.ui.widgets.image_edit_settings import ParameterSettingsCard
-
 from app.ui.common.event_bus import global_event_bus
 from app.controllers.task_manager import global_task_manager
 from app.ui.common.task_params import bind_widget_to_param, LayeredTaskParams
@@ -298,21 +293,29 @@ class ShowcaseArtworkWidget(QWidget):
         self.output_image = QPixmap()
         self.input_image = QPixmap()
         self._compare_percent = 50.0
-        self._opacity = QGraphicsOpacityEffect(self)
-        self.setGraphicsEffect(self._opacity)
-        self._fade_animation = QPropertyAnimation(self._opacity, b"opacity", self)
+        self._opacity = 1.0
+        self._fade_animation = QPropertyAnimation(self, b"artworkOpacity", self)
         self._fade_animation.setDuration(450)
         self._fade_animation.setEasingCurve(QEasingCurve.OutCubic)
         self._compare_animation = QPropertyAnimation(self, b"comparePercent", self)
         self._compare_animation.setDuration(1250)
         self._compare_animation.setEasingCurve(QEasingCurve.OutCubic)
 
+    def _get_artwork_opacity(self):
+        return self._opacity
+
+    def _set_artwork_opacity(self, value):
+        self._opacity = value
+        self.update()
+
+    artworkOpacity = Property(float, _get_artwork_opacity, _set_artwork_opacity)
+
     def set_artwork(self, output_image: QPixmap, input_image: Optional[QPixmap] = None):
         self.output_image = output_image
         self.input_image = input_image if input_image is not None else QPixmap()
         self._compare_animation.stop()
         self._compare_percent = 50.0
-        self._opacity.setOpacity(0.35)
+        self._set_artwork_opacity(0.35)
         self._fade_animation.stop()
         self._fade_animation.setStartValue(0.35)
         self._fade_animation.setEndValue(1.0)
@@ -340,6 +343,7 @@ class ShowcaseArtworkWidget(QWidget):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
+        painter.setOpacity(self._opacity)
         rect = self.rect()
         clip_path = QPainterPath()
         clip_path.addRoundedRect(rect, 12, 12)
@@ -351,7 +355,6 @@ class ShowcaseArtworkWidget(QWidget):
             painter.setClipRect(QRect(rect.left(), rect.top(), clip_width, rect.height()))
             _draw_cover(painter, self.input_image, rect)
             painter.restore()
-
             line_x = rect.left() + clip_width
             painter.setPen(QPen(QColor(255, 255, 255, 235), 2))
             painter.drawLine(line_x, rect.top(), line_x, rect.bottom())
