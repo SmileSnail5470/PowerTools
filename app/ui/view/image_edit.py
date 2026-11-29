@@ -4,11 +4,11 @@ import sys
 import uuid
 from pathlib import Path
 from typing import Optional
-from PySide6.QtCore import Qt, QPoint, QRect, Signal, Property, QPropertyAnimation, QEasingCurve, QTimer
+from PySide6.QtCore import Qt, QPoint, QRect, Signal, Property, QPropertyAnimation, QEasingCurve, QTimer, QVariantAnimation
 from PySide6.QtWidgets import (
     QVBoxLayout, QWidget, QLabel, QHBoxLayout, QStackedWidget, QStackedLayout,
     QLineEdit, QFileDialog, QButtonGroup, QPushButton, QFrame, QGridLayout, QScrollArea,
-    QMessageBox, QGraphicsOpacityEffect, QGraphicsDropShadowEffect
+    QMessageBox, QGraphicsOpacityEffect, QGraphicsDropShadowEffect, QSizePolicy
 )
 from PySide6.QtGui import QFont, QColor, QAction, QPixmap, QPainter, QLinearGradient, QRadialGradient, QPen, QPainterPath
 
@@ -52,6 +52,7 @@ DEMO_SHOWCASE_ITEMS = [
         "mode_label": "文生图 · Text-to-Image",
         "title": "赛博新中式书店 · 双语霓虹海报",
         "subtitle": "展现原生多语言文字渲染与复杂视觉层次把控，汉字笔锋与赛博雨夜光影无缝融合。",
+        "highlights": ["原生中英双语渲染"],
         "prompt": "霓虹雨夜中的新中式立体书店，门头悬挂发光书法灯牌“云端书局 · CLOUD BOOKS”，暖金色室内灯光透过雕花木窗洒在湿润石板路上，电影级景深与细腻光影。",
     },
     {
@@ -62,6 +63,7 @@ DEMO_SHOWCASE_ITEMS = [
         "mode_label": "指令编辑 · Image Editing",
         "title": "日间咖啡馆 → 蓝调夜咖与招牌重绘",
         "subtitle": "精准修改画面时段与环境氛围，并将门头英文招牌替换为发光中文霓虹灯牌。",
+        "highlights": ["指令文字精准替换"],
         "prompt": "保持建筑轮廓与窗内阅读人物不变，将晴朗午后转换为深邃蓝调夜晚，把门头招牌“SUNNY DAY CAFE”精准替换为发光霓虹汉字“蓝调夜咖 · BLUE HOUR”。",
     },
     {
@@ -72,6 +74,7 @@ DEMO_SHOWCASE_ITEMS = [
         "mode_label": "文生图 · Text-to-Image",
         "title": "流体玻璃棱镜 · 物理光学焦散艺术",
         "subtitle": "展示透明介质折射率、色散高光与 35mm 大光圈胶片散景的物理级还原。",
+        "highlights": ["物理光学焦散"],
         "prompt": "超写实物理光学艺术雕塑，半透明翡翠与琥珀色流体玻璃棱镜，Leica 35mm f/1.4 浅景深镜头，柔和散景光斑与真实焦散折射，电影级胶片质感。",
     },
     {
@@ -82,6 +85,7 @@ DEMO_SHOWCASE_ITEMS = [
         "mode_label": "指令编辑 · Image Editing",
         "title": "白瓷茶具 · 黄金时刻光影重塑",
         "subtitle": "锁定产品几何轮廓，将平淡棚拍白光重塑为日落黄金时刻的斜射暖光。",
+        "highlights": ["商业产品光影重塑"],
         "prompt": "保持白瓷茶壶几何造型与构图完全一致，将平淡的冷白棚拍光线重塑为日落黄金时刻暖阳，增加百叶窗斜射体积光影与温润釉面高光反射。",
     },
     {
@@ -92,6 +96,7 @@ DEMO_SHOWCASE_ITEMS = [
         "mode_label": "文生图 · Text-to-Image",
         "title": "东方水墨烫金 · 新中式茶饮主视觉",
         "subtitle": "兼具平面设计美感与艺术表现力，主标题、英文副标与朱文印章清晰呈现。",
+        "highlights": ["端到端海报直出"],
         "prompt": "新中式茶饮品牌视觉海报，旭日满月与层叠水墨远山背景，画面中央立体烫金书法大字“山河清茗”，下方搭配极简英文排版与红色朱文印章。",
     },
     {
@@ -102,6 +107,7 @@ DEMO_SHOWCASE_ITEMS = [
         "mode_label": "指令编辑 · Image Editing",
         "title": "北欧森林木屋 · 盛夏到初雪黄昏",
         "subtitle": "跨季节全局语义重绘，保留木屋建筑与冷杉林布局，为屋顶和地面覆盖细腻初雪。",
+        "highlights": ["跨季节语义迁移"],
         "prompt": "保留北欧三角木屋与冷杉林位置不变，将盛夏晴天迁移为静谧的初雪黄昏，屋顶与地面覆盖蓬松白雪，木屋三角落地窗透出温暖琥珀色灯光。",
     },
 ]
@@ -393,64 +399,163 @@ class ShowcaseArtworkWidget(QWidget):
             self._set_compare_percent(x * 100 / self.width())
 
 
+class _ElidedLabel(QLabel):
+    def __init__(self, text: str, parent=None):
+        super().__init__(text, parent)
+        self._full_text = text
+        self.setToolTip(text)
+        self.setWordWrap(False)
+        self.setMinimumWidth(0)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.update_elided_text()
+
+    def update_elided_text(self):
+        self.setText(self.fontMetrics().elidedText(
+            self._full_text, Qt.ElideRight, self.contentsRect().width()
+        ))
+
+
 class DemoGalleryCard(QPushButton):
     def __init__(self, item, selected: bool, parent=None):
         super().__init__(parent)
+        self.item = item
+        self.setObjectName("demoGalleryCard")
         self.setCursor(Qt.PointingHandCursor)
         self.setCheckable(True)
         self.setChecked(selected)
-        self.setMinimumHeight(226)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         self.setStyleSheet("""
-            QPushButton {
+            QPushButton#demoGalleryCard {
                 text-align: left;
-                background: rgba(255,255,255,0.82);
-                border: 1px solid rgba(15,23,42,0.08);
-                border-radius: 17px;
-                padding: 9px;
-            }
-            QPushButton:hover {
                 background: #ffffff;
-                border-color: rgba(99,102,241,0.4);
+                border: 1px solid rgba(15,23,42,0.16);
+                border-radius: 18px;
             }
-            QPushButton:checked {
+            QPushButton#demoGalleryCard:hover {
+                border-color: rgba(99,102,241,0.35);
+            }
+            QPushButton#demoGalleryCard:checked {
                 border: 2px solid #0067c0;
-                background: #ffffff;
             }
             QLabel { background: transparent; border: none; }
         """)
-        _apply_demo_shadow(self)
+        self._shadow = QGraphicsDropShadowEffect(self)
+        self._shadow.setBlurRadius(34 if selected else 26)
+        self._shadow.setOffset(0, 9 if selected else 6)
+        self._shadow.setColor(QColor(16, 24, 40, 30 if selected else 18))
+        self.setGraphicsEffect(self._shadow)
+        self._hover_progress = 0.0
+        self._hover_animation = QVariantAnimation(self)
+        self._hover_animation.setDuration(320)
+        self._hover_animation.setEasingCurve(QEasingCurve.OutCubic)
+        self._hover_animation.valueChanged.connect(self._update_hover_effect)
+        self._hover_position_animation = QPropertyAnimation(self, b"pos", self)
+        self._hover_position_animation.setDuration(320)
+        self._hover_position_animation.setEasingCurve(QEasingCurve.OutCubic)
+        self._resting_position = self.pos()
+
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(12)
 
         self.artwork = _DemoThumbnail(item["output_image"], item["mode"], selected, self)
-        self.artwork.setFixedHeight(122)
         layout.addWidget(self.artwork)
 
-        model = QLabel(item["model_name"], self)
+        content = QWidget(self)
+        content.setAttribute(Qt.WA_TransparentForMouseEvents)
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(4, 0, 4, 4)
+        content_layout.setSpacing(6)
+
+        badge_row = QHBoxLayout()
+        badge_row.setContentsMargins(0, 0, 0, 0)
+        badge_row.setSpacing(8)
+        model = QLabel(item["model_name"], content)
         model.setStyleSheet(
-            "color: %s; background: %s; border-radius: 9px; padding: 3px 8px;" %
+            "color: %s; background: %s; border-radius: 11px; padding: 2px 10px;" %
             (("#6246ea", "rgba(98,70,234,0.10)") if item["model"] == "qwen" else ("#0d9488", "rgba(13,148,136,0.10)"))
         )
-        setFont(model, 9, QFont.Normal)
-        model.setAttribute(Qt.WA_TransparentForMouseEvents)
-        layout.addWidget(model, 0, Qt.AlignLeft)
+        setFont(model, 9, QFont.DemiBold)
+        badge_row.addWidget(model, 0, Qt.AlignLeft)
+        highlight = QLabel(item["highlights"][0], content)
+        highlight.setStyleSheet("color: #868c98; background: transparent;")
+        setFont(highlight, 9)
+        highlight.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        badge_row.addWidget(highlight, 1)
+        content_layout.addLayout(badge_row)
 
-        title = QLabel(item["title"], self)
-        title.setWordWrap(True)
-        title.setMinimumHeight(20)
-        title.setStyleSheet("color: #14151a;")
+        title = _ElidedLabel(item["title"], content)
+        title.setStyleSheet("color: #14151a; background: transparent;")
         setFont(title, 11, QFont.DemiBold)
-        title.setAttribute(Qt.WA_TransparentForMouseEvents)
-        layout.addWidget(title)
+        title.update_elided_text()
+        content_layout.addWidget(title)
 
-        subtitle = QLabel(item["subtitle"], self)
+        subtitle = QLabel(item["subtitle"], content)
         subtitle.setWordWrap(True)
-        subtitle.setMaximumHeight(34)
-        subtitle.setStyleSheet("color: #525866;")
+        subtitle.setMaximumHeight(39)
+        subtitle.setStyleSheet("color: #525866; background: transparent;")
         setFont(subtitle, 9)
-        subtitle.setAttribute(Qt.WA_TransparentForMouseEvents)
-        layout.addWidget(subtitle)
+        content_layout.addWidget(subtitle)
+        layout.addWidget(content)
+
+        self._update_hover_effect(0.0)
+        self._update_minimum_height()
+
+    def _update_minimum_height(self):
+        layout = self.layout()
+        if layout is not None and self.artwork.width() > 0:
+            target_height = layout.sizeHint().height()
+            if self.minimumHeight() != target_height:
+                self.setMinimumHeight(target_height)
+
+    def _update_hover_effect(self, progress):
+        self._hover_progress = float(progress)
+        selected = self.isChecked()
+        start_blur = 34 if selected else 26
+        start_offset = 9 if selected else 6
+        start_alpha = 30 if selected else 18
+        self._shadow.setBlurRadius(start_blur + (38 - start_blur) * self._hover_progress)
+        self._shadow.setOffset(0, start_offset + (12 - start_offset) * self._hover_progress)
+        self._shadow.setColor(QColor(16, 24, 40, round(start_alpha + 14 * self._hover_progress)))
+
+    def set_selected(self, selected):
+        self.setChecked(selected)
+        self.artwork.set_selected(selected)
+        self._update_hover_effect(self._hover_progress)
+
+    def _animate_hover(self, hovered):
+        self._hover_animation.stop()
+        self._hover_animation.setStartValue(self._hover_progress)
+        self._hover_animation.setEndValue(1.0 if hovered else 0.0)
+        self._hover_animation.start()
+        if hovered:
+            self._resting_position = self.pos()
+            self.raise_()
+        self._hover_position_animation.stop()
+        self._hover_position_animation.setStartValue(self.pos())
+        self._hover_position_animation.setEndValue(
+            self._resting_position + QPoint(0, -4 if hovered else 0)
+        )
+        self._hover_position_animation.start()
+        self.artwork.set_hovered(hovered)
+
+    def enterEvent(self, event):
+        self._animate_hover(True)
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._animate_hover(False)
+        super().leaveEvent(event)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.artwork.width() > 0:
+            height = round(self.artwork.width() * 10 / 16)
+            if self.artwork.height() != height:
+                self.artwork.setFixedHeight(height)
+            self._update_minimum_height()
 
 
 class _DemoThumbnail(QWidget):
@@ -459,7 +564,30 @@ class _DemoThumbnail(QWidget):
         self.pixmap = pixmap
         self.mode = mode
         self.selected = selected
+        self._zoom = 1.0
+        self._zoom_animation = QPropertyAnimation(self, b"zoom", self)
+        self._zoom_animation.setDuration(500)
+        self._zoom_animation.setEasingCurve(QEasingCurve.OutCubic)
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
+
+    def _get_zoom(self):
+        return self._zoom
+
+    def _set_zoom(self, value):
+        self._zoom = value
+        self.update()
+
+    zoom = Property(float, _get_zoom, _set_zoom)
+
+    def set_hovered(self, hovered):
+        self._zoom_animation.stop()
+        self._zoom_animation.setStartValue(self._zoom)
+        self._zoom_animation.setEndValue(1.05 if hovered else 1.0)
+        self._zoom_animation.start()
+
+    def set_selected(self, selected):
+        self.selected = selected
+        self.update()
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -467,21 +595,31 @@ class _DemoThumbnail(QWidget):
         path = QPainterPath()
         path.addRoundedRect(self.rect(), 12, 12)
         painter.setClipPath(path)
-        _draw_cover(painter, self.pixmap, self.rect())
+        rect = self.rect()
+        target = rect.adjusted(
+            round(-rect.width() * (self._zoom - 1) / 2),
+            round(-rect.height() * (self._zoom - 1) / 2),
+            round(rect.width() * (self._zoom - 1) / 2),
+            round(rect.height() * (self._zoom - 1) / 2),
+        )
+        _draw_cover(painter, self.pixmap, target)
         painter.setClipping(False)
-        self._draw_badge(painter, self.rect().adjusted(9, 9, -9, -9), "⇄ 图像编辑" if self.mode == "edit" else "✦ 文生图", left=True)
+        self._draw_badge(
+            painter, rect.adjusted(10, 10, -10, -10),
+            "⇄ 图像编辑对比" if self.mode == "edit" else "✦ 文生图", left=True,
+        )
         if self.selected:
-            self._draw_badge(painter, self.rect().adjusted(9, 9, -9, -9), "正在展示", left=False)
+            self._draw_badge(painter, rect.adjusted(10, 10, -10, -10), "正在展示", left=False)
 
     @staticmethod
     def _draw_badge(painter, bounds, text, left):
         painter.save()
-        painter.setFont(QFont("Microsoft YaHei", 8, QFont.Normal))
-        width = painter.fontMetrics().horizontalAdvance(text) + 18
-        badge = QRect(bounds.left() if left else bounds.right() - width, bounds.top(), width, 23)
+        painter.setFont(QFont("Microsoft YaHei", 9, QFont.DemiBold if not left else QFont.Medium))
+        width = painter.fontMetrics().horizontalAdvance(text) + 20
+        badge = QRect(bounds.left() if left else bounds.right() - width, bounds.top(), width, 24)
         painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor(0, 0, 0, 155) if left else QColor("#0ea5e9"))
-        painter.drawRoundedRect(badge, 11, 11)
+        painter.setBrush(QColor(0, 0, 0, 140) if left else QColor("#0ea5e9"))
+        painter.drawRoundedRect(badge, 12, 12)
         painter.setPen(QColor("#ffffff"))
         painter.drawText(badge, Qt.AlignCenter, text)
         painter.restore()
@@ -741,9 +879,9 @@ class DemoShowcaseWidget(QWidget):
 
         self.gallery = QWidget(parent)
         self.gallery_grid = QGridLayout(self.gallery)
-        self.gallery_grid.setContentsMargins(0, 0, 0, 0)
-        self.gallery_grid.setHorizontalSpacing(11)
-        self.gallery_grid.setVerticalSpacing(11)
+        self.gallery_grid.setContentsMargins(8, 8, 8, 8)
+        self.gallery_grid.setHorizontalSpacing(20)
+        self.gallery_grid.setVerticalSpacing(20)
         self.content_layout.addWidget(self.gallery)
 
     def _visible_items(self):
@@ -760,8 +898,7 @@ class DemoShowcaseWidget(QWidget):
         visible = self._visible_items()
         if visible and self.active_item not in visible:
             self._select_item(visible[0])
-        else:
-            self._render_gallery()
+        self._render_gallery()
 
     def _select_item(self, item):
         self.active_item = item
@@ -780,7 +917,16 @@ class DemoShowcaseWidget(QWidget):
         visible = self._visible_items()
         display_index = visible.index(item) + 1 if item in visible else 1
         self.counter.setText("%02d / %02d" % (display_index, len(visible)))
-        self._render_gallery()
+        if self.gallery_grid.count():
+            self._update_gallery_selection()
+        else:
+            self._render_gallery()
+
+    def _update_gallery_selection(self):
+        for index in range(self.gallery_grid.count()):
+            card = self.gallery_grid.itemAt(index).widget()
+            selected = card.item is self.active_item
+            card.set_selected(selected)
 
     def _render_gallery(self):
         visible = self._visible_items()
