@@ -136,6 +136,9 @@ class PromptEditorCard(SettingsSection):
         self.content_layout.addLayout(footer)
         self._update_character_count()
 
+    def set_prompt(self, prompt: str):
+        self.prompt_edit.setPlainText(prompt)
+
     @staticmethod
     def _text_button_style():
         colors = _card_colors()
@@ -349,6 +352,9 @@ class ReferenceImageCard(SettingsSection):
         if emit_event:
             global_event_bus.imageEdit_InputFileUpdate.emit(primary_path)
 
+    def set_reference_paths(self, file_paths: list[str], emit_event=True):
+        self._set_files(file_paths, emit_event=emit_event)
+
     def _render_files(self):
         while self.file_grid.count():
             item = self.file_grid.takeAt(0)
@@ -439,6 +445,7 @@ def _create_edit_mode_selector(parent, reference_card, resolution_settings_card)
     )
     for mode, title, description, icon, icon_color, tint_color, checked_border_color in modes:
         button = QPushButton(selector)
+        button.setObjectName(mode)
         button.setCheckable(True)
         button.setMinimumHeight(60)
         button.setCursor(Qt.PointingHandCursor)
@@ -806,9 +813,16 @@ class GeneralEditSettingsPanel(QWidget):
         self.resolution_settings_card = ResolutionSettingsCard(params, self)
         self.mode_selector = _create_edit_mode_selector(self, self.reference_image_card, self.resolution_settings_card)
         layout.addWidget(self.mode_selector)
-        layout.addWidget(PromptEditorCard(params, self))
+        self.prompt_editor_card = PromptEditorCard(params, self)
+        layout.addWidget(self.prompt_editor_card)
         layout.addWidget(self.reference_image_card)
         layout.addWidget(self.resolution_settings_card)
+
+    def apply_example(self, prompt: str, reference_paths: list[str], image_edit_mode: bool):
+        self.prompt_editor_card.set_prompt(prompt)
+        self.reference_image_card.set_reference_paths(reference_paths, emit_event=False)
+        mode = "image_edit" if image_edit_mode else "text_to_image"
+        self.mode_selector.findChild(QPushButton, mode).click()
 
 
 class PrecisionEditSettingsPanel(QWidget):
@@ -821,9 +835,16 @@ class PrecisionEditSettingsPanel(QWidget):
         self.resolution_settings_card = ResolutionSettingsCard(params, self)
         self.mode_selector = _create_edit_mode_selector(self, self.reference_image_card, self.resolution_settings_card)
         layout.addWidget(self.mode_selector)
-        layout.addWidget(PromptEditorCard(params, self))
+        self.prompt_editor_card = PromptEditorCard(params, self)
+        layout.addWidget(self.prompt_editor_card)
         layout.addWidget(self.reference_image_card)
         layout.addWidget(self.resolution_settings_card)
+
+    def apply_example(self, prompt: str, reference_paths: list[str], image_edit_mode: bool):
+        self.prompt_editor_card.set_prompt(prompt)
+        self.reference_image_card.set_reference_paths(reference_paths, emit_event=False)
+        mode = "image_edit" if image_edit_mode else "text_to_image"
+        self.mode_selector.findChild(QPushButton, mode).click()
 
 
 class _CurrentPageStackedWidget(QStackedWidget):
@@ -849,9 +870,12 @@ MODEL_SETTINGS_PANELS = {
 
 
 class ParameterSettingsCard(QFrame):
+    demo_toggled = Signal(bool)
+
     def __init__(self, params: LayeredTaskParams, parent=None):
         super().__init__(parent)
         self.setObjectName("parameterSettings")
+        self._demo_visible = False
         colors = _card_colors()
         self.setStyleSheet("""
             QFrame#parameterSettings {
@@ -882,6 +906,24 @@ class ParameterSettingsCard(QFrame):
         header_layout.addWidget(icon)
         header_layout.addWidget(title)
         header_layout.addWidget(divider, 1)
+        self.demo_button = QPushButton(self.tr("展示 Demo"), header)
+        self.demo_button.setCursor(Qt.PointingHandCursor)
+        self.demo_button.setStyleSheet("""
+            QPushButton {
+                color: #334155;
+                background: #f1f5f9;
+                border: 1px solid #e2e8f0;
+                border-radius: 8px;
+                padding: 5px 10px;
+            }
+            QPushButton:hover {
+                color: #1d4ed8;
+                background: #eff6ff;
+                border-color: #bfdbfe;
+            }
+        """)
+        self.demo_button.clicked.connect(self._toggle_demo)
+        header_layout.addWidget(self.demo_button)
         layout.addWidget(header)
 
         self.stack = _CurrentPageStackedWidget(self)
@@ -911,6 +953,14 @@ class ParameterSettingsCard(QFrame):
         frame_size = self.frameWidth() * 2
         return layout.minimumSize() + QSize(frame_size, frame_size)
 
+    def set_demo_visible(self, visible: bool):
+        self._demo_visible = visible
+        self.demo_button.setText(self.tr("关闭 Demo") if visible else self.tr("展示 Demo"))
+
+    def _toggle_demo(self):
+        self.set_demo_visible(not self._demo_visible)
+        self.demo_toggled.emit(self._demo_visible)
+
     def set_model(self, model_name: str):
         panel = self._panels.get(model_name, self._placeholder)
         for stacked_panel in [*self._panels.values(), self._placeholder]:
@@ -933,3 +983,7 @@ class ParameterSettingsCard(QFrame):
             self.update()
 
         QTimer.singleShot(0, refresh_geometry)
+
+    def apply_example(self, prompt: str, reference_paths: list[str], image_edit_mode: bool):
+        for panel in self._panels.values():
+            panel.apply_example(prompt, reference_paths, image_edit_mode)
