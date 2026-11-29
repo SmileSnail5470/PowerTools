@@ -1,0 +1,145 @@
+{
+    "precision": [
+        {
+            "title": "透明婚纱角色立绘",
+            "prompt": "这是一张带有透明度的RGBA格式图像，呈现一位身着华丽婚纱的动漫风格女性角色。画面中无任何可识别的文字信息。角色为年轻女性，拥有白皙肌肤、红润脸颊与明亮红色眼眸，面带温柔微笑，表情甜美而幸福。她头戴精致银色皇冠与白色蕾丝头纱，金色长发自然垂落肩头，发丝柔顺且富有光泽。身穿多层荷叶边设计的粉白渐变抹胸婚纱，裙摆蓬松飘逸，层次丰富，材质轻盈如花瓣般展开；胸前手持一束由白色玫瑰与绿色叶片组成的捧花，花束饱满，绿叶点缀其间，增添清新感。双腿修长，穿着透明薄纱质感的过膝袜与饰有玫瑰图案的白色高跟鞋，姿态优雅站立，双手轻握捧花置于腹前。整体构图为全身正面视角，色彩柔和梦幻，以粉、白、绿为主色调，光影细腻，具有典型的日系二次元插画美学风格，适用于游戏立绘、视觉小说或数字艺术收藏等场景。 该图像具有alpha通道，背景是透明的。",
+            "inputs": [],
+            "outputs": [
+                "transparent_anime_bride.png"
+            ]
+        },
+        {
+            "title": "editorial portrait",
+            "prompt": "Create an editorial portrait of a botanist in a sunlit greenhouse, surrounded by ferns and delicate orchids. Natural skin texture, linen clothing, soft morning backlight, subtle film grain, medium-format photography, calm expression, no text or watermark.",
+            "inputs": [],
+            "outputs": [
+                "generated_en_1.png"
+            ]
+        },
+        {
+            "title": "任务三视图",
+            "prompt": "生成一张真人电影质感的单角色三视图设定参考图。干净灰色背景，左侧为一张较大的完整头肩半身细节图，必须是同一角色从头部到肩部/胸口的连续完整特写，清楚展示面部、发型、上身服装、配饰和材质细节；左侧不要拆成多个局部小图、不要拼贴多个细节框、不要只给眼睛/衣料/配饰等碎片特写。右侧展示同一角色正面、侧面、背面全身三视图，全身可见。角色设定如下：丹尼尔·斯通，纯白背景，无其他人物和场景；丹尼尔·斯通的单人全身立绘，正对镜头站立，表情自然；30岁青年男性，2020年代现代美国，欧洲裔白人外貌，浅肤色，身高约185cm，9头身，魁梧健壮体型，肌肉发达，2020年代棕色短寸头，发质粗硬，眼窝深陷，瞳孔呈灰蓝色，鼻梁高挺且鼻头宽大，唇形厚实且唇色苍白，方下颌轮廓分明，面部皮肤粗糙并带有污垢痕迹，穿着2020年代脏污灰色连帽卫衣配同色系工装裤，脚穿2020年代黑色防滑工装靴，双手佩戴破旧皮革手套，双手自然下垂；光照均匀，高画质，手部完美，无文字水印。 三视图中面部特征、身形比例、发型、服装、配饰、鞋履、姿态和关键视觉元素保持一致；表情自然中性，站姿稳定，比例统一，皮肤和布料金属等材质细节清楚，电影级写实光照，高画质，无文字、无logo、无水印。",
+            "inputs": [],
+            "outputs": [
+                "generated_zh_1.png"
+            ]
+        },
+        {
+            "title": "全景图",
+            "prompt": "Generate a complete 360-degree equirectangular panorama from the input perspective image.\n\nThe scene is an open paved urban plaza beside a very tall, slender observation tower with a twisting white lattice structure and a narrow antenna at the top, rising into a partly cloudy blue sky. A woman with long straight dark brown hair is close to the camera, wearing a brown baseball cap with a light-colored embroidered emblem, a black short-sleeved T-shirt, and a dark green shoulder bag. She has a gentle closed-mouth smile and one arm extended toward the camera. Preserve her facial appearance, expression, cap, clothing, bag, pose, and relationship to the tower. The plaza has broad gray stone paving, trimmed hedges, mature green trees, a red-framed low structure, slim light poles, a few distant pedestrians, and partial urban buildings beyond the landscaping. Extend the scene into a coherent full 360-degree plaza with continuous paving, green planted borders, nearby paths and city surroundings behind the camera. Keep the tower present only once, retain its recognizable lattice geometry and its position relative to the woman, and include its full upward extent through the correct spherical projection. Preserve the reference image's natural photographic style, soft bright daylight, cloud patterns, believable skin tones, and consistent shadows.\n\nUse a true equirectangular projection covering the entire 360-degree horizontal and 180-degree vertical field of view, including the sky overhead and the ground below. Continue the environment behind the camera consistently, with seamless left and right edges and a single continuous scene. Keep the woman present only once. Output resolution: 2880 x 1440 pixels, with an exact 2:1 aspect ratio.",
+            "inputs": [
+                "49fd6d29-231a-4254-a507-304c1b6de119.webp"
+            ],
+            "outputs": [
+                "9d4b89d1-ad3b-4527-acb4-c956e01ec078.webp"
+            ]
+        },
+        {
+            "title": "跑鞋广告",
+            "prompt": "一张为专业跑步品牌拍摄的高品质运动鞋广告编辑摄影作品。保持<image1>中的跑鞋完全不变——其白色工程网眼鞋面、侧面三条醒目的黑色斜条纹、带有小号黑色文字\"LIGHTSTRIKE PRO\"的厚实雕塑感白色中底、白色鞋带、鞋舌和鞋领——并将其作为一双配对鞋穿在一位伊朗男性模特脚上，同时完全移除<image1>中握住鞋子的手和纯灰色摄影棚背景，新画面中不出现任何手部和摄影棚元素。相机贴近地面低位拍摄，捕捉模特从膝盖以下在沥青公园跑道上自信迈步的姿态，模特穿着黑色锥形跑步短裤和白色短袜：前脚平踩地面，使鞋面条纹侧面朝向镜头，后脚拖后抬起脚跟以展现鞋子的雕塑感轮廓，两只鞋底紧压路面，在左下方投射出紧密的深色接触阴影。最靠近镜头处，纹理丰富的沥青路面呈现出细腻颗粒感、发丝般的裂纹，以及一条褪色的白色车道线沿对角线横穿画面下部，两片干燥的法国梧桐树叶静静躺在上面。沿着跑道左侧边缘，一道低矮风化的混凝土路缘石将沥青路面与一条露水湿润的绿色草地分隔开来，几根草叶在模特后脚下弯曲。在左侧中景处，一张带有黑色金属腿的木质公园长椅空置在一棵纤细的法国梧桐树干下方，右侧一根黑色铸铁路灯柱延伸至画面上方之外，其底部环绕着低矮的绿色灌木。更远处，第二排树干沿着弯曲的小路向远处延伸，树冠融合成柔和模糊的绿色植被，而在公园边缘之外，淡淡的城市天际线在苍白的天空下融入温暖的金色晨雾中。低角度的晨光从右侧斜照，在两只鞋子的白色网眼和中底上勾勒出清晰的高光，将沥青路面染成蜜糖色调，并在跑道上投下迈步双腿的一道修长柔和阴影，营造出充满活力却又宁静祥和的晨跑氛围。",
+            "inputs": [
+                "3e7b1d18-236a-45d7-b919-4bc4504b4a7c.webp"
+            ],
+            "outputs": [
+                "generated_running_shoes.webp"
+            ]
+        },
+        {
+            "title": "室内抓拍人像",
+            "prompt": "对输入图片进行完整的场景重绘编辑，为同一位年轻女性生成一张室内近距离抓拍人像：完全保留她的面部特征、五官比例、黑色蓬松长卷发型，以及她所穿的费尔岛花纹针织毛衣与针织围巾不变。场景设定在一间温馨的中国城市公寓室内，人物坐在实木餐桌后方，原本正低头专注地拆桌上的快递纸箱，此刻突然抬头发现镜头，脸上绽出明朗的开怀笑容，嘴角明显上扬、面颊随笑意提起、眼睛弯成月牙状，带着惊喜而愉悦的神情；上半身仍保持向桌侧自然前倾的姿态，头部由低垂状态顺畅地抬起转向镜头，目光直视镜头，双手自然按在已敞开的纸箱两侧箱盖上。取景为近距离半身抓拍视角，桌沿与桌上物件构成前景，人物位于画面略偏中心一侧。桌面上快递纸箱的箱盖向外摊开，箱体上的快递面单朝向人物一侧，镜头方向只可见素色牛皮纸箱表面与几道透明胶带痕迹，纸箱旁散落着一把银色金属剪刀、一团揉皱的牛皮包装纸和两片气泡膜，共同构成真实的拆快递瞬间。人物身后是居家内景，可见米色布艺沙发与原木收纳柜，墙上一盏暖黄色壁灯亮着，背景整体在焦点偏软的效果下呈现轻微虚化。光线以CCD卡片机的机位正面直闪为主光，人物面部、手部与桌面物件被照得明亮均匀，在人物身后的背景墙上投下一层柔和阴影，室内暖色环境光作为弱补光，使人物与环境融于同一套抓拍光逻辑。焦点落在人物面部与桌上纸箱之间，全图带有轻微的跑焦柔感，画面边缘出现轻微虚化与暗角，并叠加CCD直出特有的细小噪点与怀旧色彩质感，整体呈现一张连贯、真实、充满生活气息的室内抓拍快照。",
+            "inputs": [
+                "8c08b1b8-ddfd-428e-86bc-7b07d789f7fa.webp"
+            ],
+            "outputs": [
+                "f85dbf4f-8504-4b6a-b30d-4681738270a0.webp"
+            ]
+        },
+        {
+            "title": "发型编辑",
+            "prompt": "将输入图片中年轻女性的发型由当前盘起的束发与脸颊旁垂落的碎发改为蓬松的大波浪长卷发，让长发自头顶自然披落至双肩与胸前，卷度呈大而清晰的波浪弧形、层次分明且发丝带有柔和光泽，原本散落在脸颊与颈侧的碎发顺势融入整体波浪卷的走向之中；新发型的受光与阴影顺应画面既有的柔和户外自然光，在卷曲的凹陷处形成自然的柔和暗部、在发脊处形成细腻高光。此为在原图上的局部编辑，保持原图的取景、构图、缩放级别与人物在画面中的大小位置不变，不作重新构图或整体重绘，画面其余部分均与输入图保持一致。",
+            "inputs": [
+                "2d02ee93-6278-4aa9-8fb9-3ca8d4c89dbb.webp"
+            ],
+            "outputs": [
+                "4f703275-173e-405e-9a86-c86cc8fde01b.webp"
+            ]
+        },
+        {
+            "title": "老照片修复",
+            "prompt": "Significantly improve the resolution and overall clarity of this vintage photograph and restore it as a realistic, naturally colorized high-fidelity photograph. Remove age-related dust, scratches, spots, fading, and excessive grain; recover fine detail and balanced highlights and shadows without oversharpening, waxy skin, or painted textures. Restore the seated elderly man with unruly white hair and a mustache, holding a curved tobacco pipe in his mouth and writing on paper. Preserve his exact facial anatomy, wrinkles, gaze, head angle, pipe contact with the mouth, and both hands, including the precise grip of the pen and the hand resting near the paper. Clarify fine hair, eyebrows, mustache, natural skin texture, the ribbed knit sweater, white shirt collar, and curved pipe stem without altering his expression. Recover the patterned chair upholstery, dark shelves and books behind him, and the foreground paper while maintaining the original depth of field. Colorize with realistic skin tones, silver-white hair, a muted warm gray knitted sweater, ivory collar and paper, a dark brown wooden pipe with a black stem, subdued burgundy and gold-brown upholstery, and dark wooden bookshelves. Keep the original indoor light and tonal modeling; do not fabricate handwriting, add smoke, or change the chair pattern. Strictly preserve the original aspect ratio, framing, camera viewpoint, exact number and arrangement of people, identities, ages, poses, expressions, clothing designs, object placement, and occlusions. Preserve the original direction and character of the lighting. Use believable, restrained colors appropriate to the period and materials, with lifelike skin tones and no color bleeding; produce a full-color photograph, not monochrome or sepia. Where the original is unclear, retain natural softness rather than inventing anatomy, objects, symbols, or readable text. Do not crop, expand, beautify faces, modernize the scene, or alter existing printed marks.",
+            "inputs": [
+                "8c265cf7-51ec-44fd-9436-30fbd96491de.webp"
+            ],
+            "outputs": [
+                "16708ba4-0aac-4247-9ccc-3d8c4b4e27d8.webp"
+            ]
+        },
+        {
+            "title": "多人合照",
+            "prompt": "Using the six people in <image1>, <image2>, <image3>, <image4>, <image5> and <image6> as identity references, generate a brand-new vertical group portrait in the style of a 1980s sitcom promotional photo, with all six posed together in a vintage bar interior. Scene and background: on a warm beige plaster wall, a gilded carved eagle with spread wings is mounted high; below it hangs a horizontal framed panel of four black-and-white vintage photographs showing a ship hull under construction in a shipyard; at the left edge of the frame a red triangular pennant protrudes, bearing white lettering \"Boston RED SOX WORLD\" [partially occluded]; on the right runs a dark-brown wooden staircase with turned baluster spindles rising vertically; a Tiffany-style stained-glass pyramid pendant lamp hangs from a metal chain at upper center-right; the whole scene is lit with soft, warm indoor studio light and a muted film-like color tone, in an eye-level medium-full group composition. Arrangement and new states: the heavyset man from <image5> stands at the far left of the back row, now wearing a brown herringbone tweed suit jacket over a white shirt with a dark maroon tie, body angled toward the center with one hand resting on the seat back beside the woman in red; the woman from <image1> is at center-left, keeping the hairstyle from <image1> exactly unchanged — the same golden-blonde upswept style with soft volume on top and fringe bangs across the forehead, identical in length, parting, volume and shape, not restyled into loose or shoulder-length waves — wearing a bright red V-neck knit sweater and small earrings, her right hand (screen left) resting on the shoulder of the young man seated in front of her; the man from <image3> stands tallest at center back, now in a light-gray suit jacket, white shirt and red striped tie, smiling faintly; the man from <image2> stands at the far right of the back row, now in a dark navy zip jacket over a light-blue shirt, one hand resting on the shoulder of the man in the light-gray suit jacket; the young man from <image6> sits on the floor at front left, now in a pink-mauve finely striped polo shirt with a pale-yellow collar, one arm resting on his knee with a thin cord bracelet on that wrist and his other hand placed on his own shoulder; the woman from <image4> sits at front right, turned sideways toward the camera with her hands resting naturally in her lap. The six are arranged in two rows, some standing and some seated, with relaxed natural expressions and a warm vintage ensemble mood.",
+            "inputs": [
+                "fe74ca55-e4ff-49a7-92b5-3b9abe89c72d.webp",
+                "df248326-4cc6-4413-a2fe-06d0f3235842.webp",
+                "7794a497-5176-4a5e-9aa4-0366dc81e410.webp",
+                "6c04c931-ef74-4d1b-bd26-61dcc9dc56f6.webp",
+                "e636800f-257b-4fa5-adb3-853b647f75b1.webp",
+                "edf53ce0-2f5b-4f1e-9a36-3aca54237698.webp"
+            ],
+            "outputs": [
+                "469fc64a-e35d-484a-8362-f12fcb7212fa.webp"
+            ]
+        },
+        {
+            "title": "局部编辑：圈选",
+            "prompt": "将蓝色框选区域内佩戴在抬起手腕上的棕色皮表带金属手表整体移除，并以与手臂肤色及明暗过渡一致的皮肤自然延续填补腕部区域；将红色框选区域内男生的蓬松金色头发改为黑色：黑色头发沿原有发丝走向与蓬松质感呈现完整的明暗层次，高光处为带微光泽的深灰色、阴影处为深黑色；将两处绿色框选区域内的衣服——画面左下左臂上的白色短袖袖口与右肩处的白色衣袖部分——换成灰色短袖亚麻睡衣：睡衣面料呈灰色，带有清晰的亚麻织纹与自然褶皱，袖口为宽松的短袖剪裁，边缘贴合无缝痕；蓝色、红色与绿色标注线不得渲染在图像中。",
+            "inputs": [
+                "7922c916-518b-4c07-a7d1-819ecc4ae88c.webp"
+            ],
+            "outputs": [
+                "d194ae64-f876-4a67-9190-52391a1ada78.webp"
+            ]
+        },
+        {
+            "title": "局部编辑：掩码",
+            "prompt": "图中画圈标注的地方需要补上一名骑坐姿态的西部牛仔男子。他头戴棕色宽檐牛仔帽，蓄着浓密的络腮胡，脸侧向画面左方；上身穿棕色帆布夹克，里面搭配深蓝色牛仔衬衫，颈间系着浅棕色围巾；下身穿着带流苏的棕色皮质护腿，脚穿皮靴踩进马镫，一只手搭在鞍部附近，整体呈现自然的骑乘状态。",
+            "inputs": [
+                "d085337f-fdc8-419c-8f6f-fd21f32a612e.webp",
+                "a5fa8e4a-9064-402e-b7d2-3d6254af97cb.webp"
+            ],
+            "outputs": [
+                "849c51b8-87da-4572-9ec9-d0e514c22ba5.webp"
+            ]
+        },
+        {
+            "title": "局部编辑：涂抹",
+            "prompt": "在图中右侧白色掩码标注的区域添加一名水肺潜水员：潜水员身穿黑色湿衣，佩戴潜水面镜和背负式气瓶，身体略微倾斜地悬停在水中，面向镜头，调节器呼出的一串气泡向水面上升。",
+            "inputs": [
+                "895cfefb-8b12-4d57-89ea-e396f1554440.webp"
+            ],
+            "outputs": [
+                "011d56ec-477d-4fe8-b9f1-12d08c109bdf.webp"
+            ]
+        }
+    ],
+    "general": [
+        {
+            "title": " kawaii 风格的可爱小猫",
+            "prompt": "A kawaii die-cut sticker of a chubby orange cat, featuring big sparkly eyes and a happy smile with paws raised in greeting and a heart-shaped pink nose. The design should have smooth rounded lines with black outlines and soft gradient shading with pink cheeks.",
+            "outputs": [
+                "kawaii_cat_t2i_out.jpg"
+            ]
+        },
+        {
+            "title": "多图合成",
+            "prompt": "The person from image 1 is petting the cat from image 2, the bird from image 3 is next to them",
+            "inputs": [
+                "woman1.webp",
+                "cat_window.webp",
+                "bird.webp"
+            ],
+            "outputs": [
+                "merge_i2i_out.jpg"
+            ]
+        }
+    ]
+}

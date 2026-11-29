@@ -1,15 +1,16 @@
+import json
 import logging
 import os
 import sys
 import uuid
 from pathlib import Path
 from typing import Optional
-from PySide6.QtCore import Qt, QPoint, QRect, Signal, Property, QPropertyAnimation, QEasingCurve, QTimer, QVariantAnimation
+from PySide6.QtCore import Qt, QPoint, QRect, Signal, Property, QPropertyAnimation, QEasingCurve, QTimer, QVariantAnimation, QFile, QIODevice, QDir
 from PySide6.QtWidgets import (
     QVBoxLayout, QWidget, QLabel, QHBoxLayout, QStackedWidget, QStackedLayout, QLineEdit, QFileDialog, QButtonGroup, QPushButton, 
     QFrame, QGridLayout, QScrollArea, QMessageBox, QGraphicsDropShadowEffect, QSizePolicy
 )
-from PySide6.QtGui import QFont, QColor, QAction, QPixmap, QPainter, QLinearGradient, QRadialGradient, QPen, QPainterPath
+from PySide6.QtGui import QFont, QColor, QAction, QPixmap, QPainter, QPen, QPainterPath
 from app.ui.library.qfluentwidgets import (
     setFont, HeaderCardWidget, ScrollArea, PushButton, CaptionLabel, FlowLayout, LineEdit, FluentIcon, TeachingTip, InfoBarIcon, 
     TeachingTipTailPosition, MessageBox
@@ -38,243 +39,102 @@ image_edit_active_futures = []
 logger = logging.getLogger(__name__)
 
 
-DEMO_SHOWCASE_ITEMS = [
-    {
-        "id": "qwen-bookstore",
-        "model": "qwen",
-        "model_name": "精细编辑",
-        "mode": "t2i",
-        "mode_label": "文生图 · Text-to-Image",
-        "title": "赛博新中式书店 · 双语霓虹海报",
-        "subtitle": "展现原生多语言文字渲染与复杂视觉层次把控，汉字笔锋与赛博雨夜光影无缝融合。",
-        "highlights": ["原生中英双语渲染"],
-        "prompt": "霓虹雨夜中的新中式立体书店，门头悬挂发光书法灯牌“云端书局 · CLOUD BOOKS”，暖金色室内灯光透过雕花木窗洒在湿润石板路上，电影级景深与细腻光影。",
-    },
-    {
-        "id": "qwen-cafe-edit",
-        "model": "qwen",
-        "model_name": "精细编辑",
-        "mode": "edit",
-        "mode_label": "指令编辑 · Image Editing",
-        "title": "日间咖啡馆 → 蓝调夜咖与招牌重绘",
-        "subtitle": "精准修改画面时段与环境氛围，并将门头英文招牌替换为发光中文霓虹灯牌。",
-        "highlights": ["指令文字精准替换"],
-        "prompt": "保持建筑轮廓与窗内阅读人物不变，将晴朗午后转换为深邃蓝调夜晚，把门头招牌“SUNNY DAY CAFE”精准替换为发光霓虹汉字“蓝调夜咖 · BLUE HOUR”。",
-    },
-    {
-        "id": "flux-prism",
-        "model": "flux",
-        "model_name": "通用编辑",
-        "mode": "t2i",
-        "mode_label": "文生图 · Text-to-Image",
-        "title": "流体玻璃棱镜 · 物理光学焦散艺术",
-        "subtitle": "展示透明介质折射率、色散高光与 35mm 大光圈胶片散景的物理级还原。",
-        "highlights": ["物理光学焦散"],
-        "prompt": "超写实物理光学艺术雕塑，半透明翡翠与琥珀色流体玻璃棱镜，Leica 35mm f/1.4 浅景深镜头，柔和散景光斑与真实焦散折射，电影级胶片质感。",
-    },
-    {
-        "id": "flux-ceramic-edit",
-        "model": "flux",
-        "model_name": "通用编辑",
-        "mode": "edit",
-        "mode_label": "指令编辑 · Image Editing",
-        "title": "白瓷茶具 · 黄金时刻光影重塑",
-        "subtitle": "锁定产品几何轮廓，将平淡棚拍白光重塑为日落黄金时刻的斜射暖光。",
-        "highlights": ["商业产品光影重塑"],
-        "prompt": "保持白瓷茶壶几何造型与构图完全一致，将平淡的冷白棚拍光线重塑为日落黄金时刻暖阳，增加百叶窗斜射体积光影与温润釉面高光反射。",
-    },
-    {
-        "id": "qwen-oriental-poster",
-        "model": "qwen",
-        "model_name": "精细编辑",
-        "mode": "t2i",
-        "mode_label": "文生图 · Text-to-Image",
-        "title": "东方水墨烫金 · 新中式茶饮主视觉",
-        "subtitle": "兼具平面设计美感与艺术表现力，主标题、英文副标与朱文印章清晰呈现。",
-        "highlights": ["端到端海报直出"],
-        "prompt": "新中式茶饮品牌视觉海报，旭日满月与层叠水墨远山背景，画面中央立体烫金书法大字“山河清茗”，下方搭配极简英文排版与红色朱文印章。",
-    },
-    {
-        "id": "flux-season-edit",
-        "model": "flux",
-        "model_name": "通用编辑",
-        "mode": "edit",
-        "mode_label": "指令编辑 · Image Editing",
-        "title": "北欧森林木屋 · 盛夏到初雪黄昏",
-        "subtitle": "跨季节全局语义重绘，保留木屋建筑与冷杉林布局，为屋顶和地面覆盖细腻初雪。",
-        "highlights": ["跨季节语义迁移"],
-        "prompt": "保留北欧三角木屋与冷杉林位置不变，将盛夏晴天迁移为静谧的初雪黄昏，屋顶与地面覆盖蓬松白雪，木屋三角落地窗透出温暖琥珀色灯光。",
-    },
-]
+
+_DEMO_SUMMARIES = {
+    "透明婚纱角色立绘": "以透明背景呈现粉白渐变婚纱、花束与精致饰品的动漫角色全身立绘。",
+    "editorial portrait": "在阳光温室中拍摄植物学家肖像，突出自然肤质、亚麻服饰与柔和晨光。",
+    "任务三视图": "生成单角色写实设定图，统一展示头肩细节及正侧背三视图。",
+    "全景图": "保留人物与观景塔，将城市广场扩展为完整、无缝的 360 度全景。",
+    "跑鞋广告": "保留跑鞋设计，将其置于晨光下的公园跑道，呈现专业运动广告摄影。",
+    "室内抓拍人像": "保留人物面容与穿搭，重绘为拆快递时温暖自然的室内抓拍。",
+    "发型编辑": "保持人物和构图不变，将盘发局部改为蓬松的大波浪长卷发。",
+    "老照片修复": "修复老照片的清晰度与细节，并以自然、克制的色彩还原场景。",
+    "多人合照": "融合六张人物参考，生成复古情景喜剧风格的酒吧合影。",
+    "局部编辑：圈选": "依据彩色框选标注，移除手表、修改发色并替换局部衣料。",
+    "局部编辑：掩码": "在指定区域补入骑乘姿态的牛仔，并匹配原场景。",
+    "局部编辑：涂抹": "在涂抹标注区域添加佩戴装备、漂浮于水中的潜水员。",
+    "kawaii 风格的可爱小猫": "生成圆润可爱的橘猫贴纸，搭配黑色描边、粉色腮红与柔和渐变。",
+    "多图合成": "结合人物、猫和鸟的参考图，生成三者同处一景的合成图像。",
+}
 
 
-def _create_demo_artwork(scene_id: str, is_input: bool = False) -> QPixmap:
-    width, height = 960, 600
-    pixmap = QPixmap(width, height)
-    painter = QPainter(pixmap)
-    painter.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
-
-    palettes = {
-        "qwen-bookstore": ("#090d1a", "#35143c", "#fbbf24"),
-        "qwen-cafe-edit": ("#bae6fd", "#fed7aa", "#0284c7") if is_input else ("#070b19", "#311042", "#fb7185"),
-        "flux-prism": ("#0f3d3e", "#040711", "#2dd4bf"),
-        "flux-ceramic-edit": ("#e2e8f0", "#cbd5e1", "#94a3b8") if is_input else ("#451a03", "#1c1917", "#fb923c"),
-        "qwen-oriental-poster": ("#fef3c7", "#d6c6a5", "#b45309"),
-        "flux-season-edit": ("#7dd3fc", "#dcfce7", "#0f766e") if is_input else ("#172554", "#020617", "#fbbf24"),
-    }
-    start, end, accent = palettes[scene_id]
-    accent_color = QColor(accent)
-    background = QLinearGradient(0, 0, width, height)
-    background.setColorAt(0, QColor(start))
-    background.setColorAt(1, QColor(end))
-    painter.fillRect(0, 0, width, height, background)
-
-    glow = QRadialGradient(width * 0.5, height * 0.38, width * 0.58)
-    glow.setColorAt(0, accent_color)
-    glow.setColorAt(1, QColor(accent_color.red(), accent_color.green(), accent_color.blue(), 0))
-    painter.setOpacity(0.34)
-    painter.fillRect(0, 0, width, height, glow)
-    painter.setOpacity(1)
-
-    if scene_id == "qwen-bookstore":
-        painter.setBrush(QColor("#111827"))
-        painter.setPen(Qt.NoPen)
-        building = QPainterPath()
-        building.moveTo(150, 210)
-        building.quadTo(480, 105, 810, 210)
-        building.lineTo(780, 500)
-        building.lineTo(180, 500)
-        building.closeSubpath()
-        painter.drawPath(building)
-        painter.setBrush(QColor("#f59e0b"))
-        painter.drawRoundedRect(230, 288, 500, 198, 12, 12)
-        painter.setPen(QPen(QColor("#3f2a1a"), 8))
-        for x in range(310, 710, 80):
-            painter.drawLine(x, 292, x, 486)
-        for y in range(350, 480, 46):
-            painter.drawLine(236, y, 724, y)
-        painter.setBrush(QColor("#090d16"))
-        painter.setPen(QPen(QColor("#fbbf24"), 3))
-        painter.drawRoundedRect(270, 218, 420, 72, 12, 12)
-        painter.setPen(QColor("#fef3c7"))
-        painter.setFont(QFont("Microsoft YaHei", 28, QFont.Bold))
-        painter.drawText(285, 250, 390, 34, Qt.AlignCenter, "云端书局")
-        painter.setFont(QFont("Segoe UI", 13, QFont.DemiBold))
-        painter.setPen(QColor("#7dd3fc"))
-        painter.drawText(285, 277, 390, 18, Qt.AlignCenter, "CLOUD BOOKS  ·  QWEN IMAGE")
-        painter.setPen(QPen(QColor(251, 191, 36, 110), 3))
-        for x in range(150, 860, 62):
-            painter.drawLine(x, 520, x + 24, 510 + (x % 28))
-    elif scene_id == "qwen-cafe-edit":
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor("#1e293b" if not is_input else "#cbd5e1"))
-        painter.drawRect(170, 135, 620, 380)
-        painter.setBrush(QColor("#be123c" if not is_input else "#0284c7"))
-        painter.drawPolygon([QPoint(145, 225), QPoint(815, 225), QPoint(855, 275), QPoint(105, 275)])
-        painter.setBrush(QColor("#f59e0b" if not is_input else "#f8fafc"))
-        painter.drawRect(220, 280, 520, 208)
-        painter.setBrush(QColor("#090d16" if not is_input else "#ffffff"))
-        painter.drawRoundedRect(260, 165, 440, 68, 8, 8)
-        painter.setPen(QColor("#ffe4e6" if not is_input else "#0f172a"))
-        painter.setFont(QFont("Segoe UI", 22, QFont.Bold))
-        painter.drawText(270, 177, 420, 48, Qt.AlignCenter, "蓝调夜咖" if not is_input else "SUNNY DAY CAFE")
-        painter.setBrush(QColor("#0f172a" if not is_input else "#475569"))
-        painter.drawEllipse(410, 325, 50, 50)
-        painter.drawRoundedRect(380, 370, 110, 125, 38, 38)
-    elif scene_id == "flux-prism":
-        painter.setBrush(QColor(7, 15, 28, 180))
-        painter.setPen(Qt.NoPen)
-        painter.drawEllipse(280, 115, 400, 360)
-        for index in range(8):
-            color = QColor("#2dd4bf" if index % 2 else "#fb923c")
-            color.setAlpha(150 - index * 10)
-            painter.setPen(QPen(color, max(3, 18 - index * 2)))
-            painter.setBrush(Qt.NoBrush)
-            painter.save()
-            painter.translate(480, 300)
-            painter.rotate(index * 9)
-            painter.drawEllipse(-245, -132, 490, 264)
-            painter.restore()
-        painter.setPen(QColor("#d1fae5"))
-        painter.setFont(QFont("Consolas", 13, QFont.DemiBold))
-        painter.drawText(32, 548, "FLUX.2 PRO  ·  LEICA 35MM F/1.4  ·  CAUSTIC REFRACTION")
-    elif scene_id == "flux-ceramic-edit":
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor("#292524" if not is_input else "#94a3b8"))
-        painter.drawRect(0, 410, width, 190)
-        if not is_input:
-            painter.setBrush(QColor(253, 186, 116, 65))
-            for offset in range(-300, 1050, 160):
-                painter.drawPolygon([
-                    QPoint(offset, 0),
-                    QPoint(offset + 65, 0),
-                    QPoint(offset + 300, 410),
-                    QPoint(offset + 235, 410),
-                ])
-        painter.setBrush(QColor("#f8fafc"))
-        painter.setPen(QPen(QColor("#cbd5e1"), 5))
-        painter.drawEllipse(344, 198, 260, 260)
-        painter.drawEllipse(566, 260, 130, 116)
-        painter.drawEllipse(300, 276, 95, 92)
-        painter.setBrush(QColor("#ffffff"))
-        painter.drawRoundedRect(414, 162, 120, 55, 18, 18)
-        painter.setPen(QPen(QColor("#e2e8f0"), 5))
-        painter.drawArc(392, 216, 170, 220, 20 * 16, 140 * 16)
-    elif scene_id == "qwen-oriental-poster":
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor("#fbbf24"))
-        painter.drawEllipse(610, 72, 220, 220)
-        painter.setBrush(QColor("#475569"))
-        painter.drawPolygon([
-            QPoint(0, 420), QPoint(230, 250), QPoint(420, 420),
-            QPoint(630, 225), QPoint(960, 450), QPoint(960, 600), QPoint(0, 600),
-        ])
-        painter.setPen(QColor("#7c2d12"))
-        painter.setFont(QFont("Microsoft YaHei", 44, QFont.Bold))
-        painter.drawText(80, 115, 470, 240, Qt.AlignCenter, "山河\n清茗")
-        painter.setFont(QFont("Segoe UI", 13, QFont.DemiBold))
-        painter.drawText(100, 370, 430, 28, Qt.AlignCenter, "MOUNTAINS · TEA · TIME")
-        painter.setBrush(QColor("#b91c1c"))
-        painter.setPen(Qt.NoPen)
-        painter.drawRoundedRect(740, 466, 68, 68, 8, 8)
-        painter.setPen(QColor("#fff7ed"))
-        painter.setFont(QFont("Microsoft YaHei", 22, QFont.Bold))
-        painter.drawText(740, 466, 68, 68, Qt.AlignCenter, "印")
-    else:
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor("#0f172a"))
-        painter.drawPolygon([
-            QPoint(0, 390), QPoint(240, 150), QPoint(460, 405),
-            QPoint(700, 180), QPoint(960, 410), QPoint(960, 600), QPoint(0, 600),
-        ])
-        for x in range(35, 930, 78):
-            painter.setBrush(QColor("#064e3b" if is_input else "#0f172a"))
-            painter.drawPolygon([
-                QPoint(x, 438), QPoint(x + 36, 270 + x % 75), QPoint(x + 72, 438),
-            ])
-        painter.setBrush(QColor("#78350f"))
-        painter.drawRect(350, 318, 260, 190)
-        painter.setBrush(QColor("#92400e"))
-        painter.drawPolygon([
-            QPoint(315, 330), QPoint(480, 210), QPoint(645, 330),
-        ])
-        painter.setBrush(QColor("#fbbf24"))
-        painter.drawRect(445, 370, 72, 90)
-        painter.setBrush(QColor("#dbeafe" if is_input else "#f8fafc"))
-        painter.drawRect(372, 350, 48, 48)
-        painter.drawRect(542, 350, 48, 48)
-
-    painter.end()
-    return pixmap
+def _load_demo_image(image_directory: str, image_name: str) -> QPixmap:
+    resource_directory = f":/powertools/images/image_edit/{image_directory}"
+    resource_path = f"{resource_directory}/{image_name}"
+    pixmap = QPixmap(resource_path)
+    if not pixmap.isNull():
+        return pixmap
+    stem = Path(image_name).stem
+    matches = [name for name in QDir(resource_directory).entryList(QDir.Filter.Files) if Path(name).stem == stem]
+    if len(matches) == 1:
+        resource_path = f"{resource_directory}/{matches[0]}"
+        pixmap = QPixmap(resource_path)
+        if not pixmap.isNull():
+            return pixmap
+    elif len(matches) > 1:
+        raise RuntimeError(f"Ambiguous demo image resource for {image_name!r}")
+    raise FileNotFoundError(f"Unable to load demo image resource {resource_path!r}")
 
 
-def _draw_cover(painter: QPainter, pixmap: QPixmap, target: QRect):
+def _load_demo_cases() -> dict:
+    cases_file = QFile(":/powertools/images/image_edit/demo_cases.json")
+    if not cases_file.open(QIODevice.OpenModeFlag.ReadOnly):
+        raise OSError(f"Unable to open image-edit demo cases: {cases_file.errorString()}")
+    try:
+        cases = json.loads(bytes(cases_file.readAll()).decode("utf-8"))
+    finally:
+        cases_file.close()
+    if not isinstance(cases, dict):
+        raise ValueError("Image-edit demo cases must be a JSON object")
+    for category in ("precision", "general"):
+        if not isinstance(cases.get(category), list):
+            raise ValueError(f"Image-edit demo cases need a {category!r} array")
+    return cases
+
+
+def _build_demo_items(cases: list[dict], image_directory: str, category: str):
+    items = []
+    for index, case in enumerate(cases, 1):
+        if not isinstance(case, dict):
+            raise ValueError(f"Demo case {index} in {category!r} must be an object")
+        title = case.get("title")
+        prompt = case.get("prompt")
+        inputs = case.get("inputs") or []
+        outputs = case.get("outputs")
+        if not isinstance(title, str) or not isinstance(prompt, str):
+            raise ValueError(f"Demo case {index} in {category!r} needs title and prompt strings")
+        if not isinstance(inputs, list) or not all(isinstance(name, str) for name in inputs):
+            raise ValueError(f"Demo case {title!r} has invalid inputs")
+        if not isinstance(outputs, list) or not outputs or not all(isinstance(name, str) for name in outputs):
+            raise ValueError(f"Demo case {title!r} needs at least one output image")
+        input_images = [_load_demo_image(image_directory, name) for name in inputs]
+        output_image = _load_demo_image(image_directory, outputs[0])
+        is_edit = bool(input_images)
+        subtitle = _DEMO_SUMMARIES.get(title.strip())
+        if subtitle is None:
+            subtitle = (prompt.strip().splitlines() or [title])[0][:100]
+        items.append({
+            "title": title,
+            "prompt": prompt,
+            "subtitle": subtitle,
+            "model": category,
+            "model_name": category,
+            "mode": "edit" if is_edit else "t2i",
+            "mode_label": "图像编辑 · Image Editing" if is_edit else "文生图 · Text-to-Image",
+            "input_images": input_images,
+            "input_image": input_images[0] if input_images else QPixmap(),
+            "output_image": output_image,
+        })
+    return items
+
+
+def _draw_contain(painter: QPainter, pixmap: QPixmap, target: QRect):
     if pixmap.isNull() or target.isEmpty():
         return
-    scaled = pixmap.scaled(target.size(), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
-    source_x = max(0, (scaled.width() - target.width()) // 2)
-    source_y = max(0, (scaled.height() - target.height()) // 2)
-    painter.drawPixmap(target, scaled, QRect(source_x, source_y, target.width(), target.height()))
+    scaled = pixmap.scaled(target.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    scaled_rect = QRect(0, 0, scaled.width(), scaled.height())
+    scaled_rect.moveCenter(target.center())
+    painter.drawPixmap(scaled_rect, scaled)
 
 
 def _apply_demo_shadow(widget: QWidget):
@@ -343,17 +203,18 @@ class ShowcaseArtworkWidget(QWidget):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
-        painter.setOpacity(self._opacity)
         rect = self.rect()
         clip_path = QPainterPath()
         clip_path.addRoundedRect(rect, 12, 12)
         painter.setClipPath(clip_path)
-        _draw_cover(painter, self.output_image, rect)
+        painter.fillPath(clip_path, QColor("#e9edf3"))
+        painter.setOpacity(self._opacity)
+        _draw_contain(painter, self.output_image, rect)
         if not self.input_image.isNull():
             clip_width = round(rect.width() * self._compare_percent / 100)
             painter.save()
             painter.setClipRect(QRect(rect.left(), rect.top(), clip_width, rect.height()))
-            _draw_cover(painter, self.input_image, rect)
+            _draw_contain(painter, self.input_image, rect)
             painter.restore()
             line_x = rect.left() + clip_width
             painter.setPen(QPen(QColor(255, 255, 255, 235), 2))
@@ -372,7 +233,7 @@ class ShowcaseArtworkWidget(QWidget):
     @staticmethod
     def _draw_badge(painter, rect, text, left):
         painter.save()
-        painter.setFont(QFont("Microsoft YaHei", 9, QFont.DemiBold))
+        setFont(painter, 9, QFont.DemiBold)
         width = painter.fontMetrics().horizontalAdvance(text) + 22
         badge = QRect(rect.left() if left else rect.right() - width, rect.top(), width, 27)
         painter.setPen(Qt.NoPen)
@@ -415,9 +276,7 @@ class _ElidedLabel(QLabel):
         self.update_elided_text()
 
     def update_elided_text(self):
-        self.setText(self.fontMetrics().elidedText(
-            self._full_text, Qt.ElideRight, self.contentsRect().width()
-        ))
+        self.setText(self.fontMetrics().elidedText(self._full_text, Qt.ElideRight, self.contentsRect().width()))
 
 
 class DemoGalleryCard(QPushButton):
@@ -472,22 +331,15 @@ class DemoGalleryCard(QPushButton):
         content_layout.setContentsMargins(4, 0, 4, 4)
         content_layout.setSpacing(6)
 
-        badge_row = QHBoxLayout()
-        badge_row.setContentsMargins(0, 0, 0, 0)
-        badge_row.setSpacing(8)
-        model = QLabel(item["model_name"], content)
+        model_name = "精细编辑" if item["model"] == "precision" else "通用编辑"
+        model = QLabel(model_name, content)
         model.setStyleSheet(
-            "color: %s; background: %s; border-radius: 11px; padding: 2px 10px;" %
-            (("#6246ea", "rgba(98,70,234,0.10)") if item["model"] == "qwen" else ("#0d9488", "rgba(13,148,136,0.10)"))
+            "color: %s; background: %s; border-radius: 8px; padding: 2px 6px;" %
+            (("#6246ea", "rgba(98,70,234,0.10)") if item["model"] == "precision" else ("#0d9488", "rgba(13,148,136,0.10)"))
         )
+        model.setAlignment(Qt.AlignCenter)
         setFont(model, 9, QFont.DemiBold)
-        badge_row.addWidget(model, 0, Qt.AlignLeft)
-        highlight = QLabel(item["highlights"][0], content)
-        highlight.setStyleSheet("color: #868c98; background: transparent;")
-        setFont(highlight, 9)
-        highlight.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        badge_row.addWidget(highlight, 1)
-        content_layout.addLayout(badge_row)
+        content_layout.addWidget(model, 0, Qt.AlignLeft | Qt.AlignVCenter)
 
         title = _ElidedLabel(item["title"], content)
         title.setStyleSheet("color: #14151a; background: transparent;")
@@ -542,7 +394,6 @@ class DemoGalleryCard(QPushButton):
             self._resting_position + QPoint(0, -4 if hovered else 0)
         )
         self._hover_position_animation.start()
-        self.artwork.set_hovered(hovered)
 
     def enterEvent(self, event):
         self._animate_hover(True)
@@ -567,26 +418,7 @@ class _DemoThumbnail(QWidget):
         self.pixmap = pixmap
         self.mode = mode
         self.selected = selected
-        self._zoom = 1.0
-        self._zoom_animation = QPropertyAnimation(self, b"zoom", self)
-        self._zoom_animation.setDuration(500)
-        self._zoom_animation.setEasingCurve(QEasingCurve.OutCubic)
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
-
-    def _get_zoom(self):
-        return self._zoom
-
-    def _set_zoom(self, value):
-        self._zoom = value
-        self.update()
-
-    zoom = Property(float, _get_zoom, _set_zoom)
-
-    def set_hovered(self, hovered):
-        self._zoom_animation.stop()
-        self._zoom_animation.setStartValue(self._zoom)
-        self._zoom_animation.setEndValue(1.05 if hovered else 1.0)
-        self._zoom_animation.start()
 
     def set_selected(self, selected):
         self.selected = selected
@@ -598,26 +430,18 @@ class _DemoThumbnail(QWidget):
         path = QPainterPath()
         path.addRoundedRect(self.rect(), 12, 12)
         painter.setClipPath(path)
+        painter.fillPath(path, QColor("#e9edf3"))
         rect = self.rect()
-        target = rect.adjusted(
-            round(-rect.width() * (self._zoom - 1) / 2),
-            round(-rect.height() * (self._zoom - 1) / 2),
-            round(rect.width() * (self._zoom - 1) / 2),
-            round(rect.height() * (self._zoom - 1) / 2),
-        )
-        _draw_cover(painter, self.pixmap, target)
+        _draw_contain(painter, self.pixmap, rect)
         painter.setClipping(False)
-        self._draw_badge(
-            painter, rect.adjusted(10, 10, -10, -10),
-            "⇄ 图像编辑对比" if self.mode == "edit" else "✦ 文生图", left=True,
-        )
+        self._draw_badge(painter, rect.adjusted(10, 10, -10, -10), "⇄ 图像编辑" if self.mode == "edit" else "✦ 文生图", left=True)
         if self.selected:
             self._draw_badge(painter, rect.adjusted(10, 10, -10, -10), "正在展示", left=False)
 
     @staticmethod
     def _draw_badge(painter, bounds, text, left):
         painter.save()
-        painter.setFont(QFont("Microsoft YaHei", 9, QFont.DemiBold if not left else QFont.Medium))
+        setFont(painter, 9, QFont.DemiBold if not left else QFont.Medium)
         width = painter.fontMetrics().horizontalAdvance(text) + 20
         badge = QRect(bounds.left() if left else bounds.right() - width, bounds.top(), width, 24)
         painter.setPen(Qt.NoPen)
@@ -634,12 +458,11 @@ class DemoShowcaseWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("demoShowcase")
-        self.items = []
-        for item in DEMO_SHOWCASE_ITEMS:
-            item = dict(item)
-            item["output_image"] = _create_demo_artwork(item["id"])
-            item["input_image"] = _create_demo_artwork(item["id"], True) if item["mode"] == "edit" else QPixmap()
-            self.items.append(item)
+        demo_cases = _load_demo_cases()
+        self.items = _build_demo_items(demo_cases["precision"], "precision_edit", "precision")
+        self.items.extend(_build_demo_items(demo_cases["general"], "general_edit", "general"))
+        if not self.items:
+            raise ValueError("No image-edit demo cases are available")
         self.active_item = self.items[0]
         self.model_filter = "all"
         self.setStyleSheet("QWidget#demoShowcase { background: #f4f5f8; color: #14151a; }")
@@ -720,7 +543,7 @@ class DemoShowcaseWidget(QWidget):
         self._model_buttons = {}
         self._model_group = QButtonGroup(self)
         self._model_group.setExclusive(True)
-        for value, text, dot_color in (("all", "全部模型", None), ("qwen", "精细编辑", "#8b5cf6"), ("flux", "通用编辑", "#14b8a6")):
+        for value, text, dot_color in (("all", "全部", None), ("precision", "精细编辑", "#8b5cf6"), ("general", "通用编辑", "#14b8a6")):
             button = QPushButton(model_filter)
             button.setCheckable(True)
             button.setChecked(value == self.model_filter)
@@ -838,7 +661,10 @@ class DemoShowcaseWidget(QWidget):
         action_row.addStretch(1)
         self.sweep_button = QPushButton("自动对比", details)
         self.sweep_button.setCursor(Qt.PointingHandCursor)
-        self.sweep_button.setStyleSheet("QPushButton { color: #475569; background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 9px; padding: 6px 8px; } QPushButton:hover { background: #e0f2fe; border-color: #bae6fd; }")
+        self.sweep_button.setStyleSheet("""
+            QPushButton { color: #475569; background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 9px; padding: 6px 8px; }
+            QPushButton:hover { background: #e0f2fe; border-color: #bae6fd; }
+        """)
         self.sweep_button.clicked.connect(self.hero_artwork.start_auto_sweep)
         action_row.addWidget(self.sweep_button)
         self.previous_button = QPushButton("‹", details)
@@ -846,13 +672,19 @@ class DemoShowcaseWidget(QWidget):
         for button in (self.previous_button, self.next_button):
             button.setFixedSize(34, 34)
             button.setCursor(Qt.PointingHandCursor)
-            button.setStyleSheet("QPushButton { color: #334155; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 20px; } QPushButton:hover { background: #eff6ff; border-color: #bfdbfe; }")
+            button.setStyleSheet("""
+                QPushButton { color: #334155; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 20px; }
+                QPushButton:hover { background: #eff6ff; border-color: #bfdbfe; }
+            """)
             action_row.addWidget(button)
         details_layout.addLayout(action_row)
 
         self.apply_button = QPushButton("应用到控制面板", details)
         self.apply_button.setCursor(Qt.PointingHandCursor)
-        self.apply_button.setStyleSheet("QPushButton { color: white; background: #0067c0; border: none; border-radius: 10px; padding: 9px 12px; font-weight: 600; } QPushButton:hover { background: #005a9e; } QPushButton:pressed { background: #004b83; }")
+        self.apply_button.setStyleSheet("""
+            QPushButton { color: white; background: #0067c0; border: none; border-radius: 10px; padding: 9px 12px; font-weight: 600; }
+            QPushButton:hover { background: #005a9e; } QPushButton:pressed { background: #004b83; }
+        """)
         details_layout.addWidget(self.apply_button)
         layout.addWidget(details, 4)
 
@@ -866,7 +698,7 @@ class DemoShowcaseWidget(QWidget):
         heading = QHBoxLayout()
         heading_labels = QVBoxLayout()
         heading_labels.setSpacing(2)
-        title = QLabel("精选作品陈列 · Curated Gallery", parent)
+        title = QLabel("精选样例陈列 · Curated Gallery", parent)
         setFont(title, 13, QFont.DemiBold)
         subtitle = QLabel("选择作品切换主舞台，查看生成效果与编辑前后对比", parent)
         subtitle.setStyleSheet("color: #64748b;")
@@ -875,23 +707,21 @@ class DemoShowcaseWidget(QWidget):
         heading_labels.addWidget(subtitle)
         heading.addLayout(heading_labels, 1)
         self.count_label = QLabel(parent)
-        self.count_label.setStyleSheet("color: #525866; background: rgba(255,255,255,0.8); border: 1px solid rgba(15,23,42,0.08); border-radius: 10px; padding: 5px 9px;")
-        setFont(self.count_label, 9)
-        heading.addWidget(self.count_label)
+        self.count_label.setAlignment(Qt.AlignCenter)
+        self.count_label.setStyleSheet("color: #525866; background: rgba(255,255,255,0.8); border: 1px solid rgba(15,23,42,0.08); border-radius: 10px; padding: 3px 8px;")
+        setFont(self.count_label, 11)
+        heading.addWidget(self.count_label, 0, Qt.AlignRight | Qt.AlignVCenter)
         self.content_layout.addLayout(heading)
 
         self.gallery = QWidget(parent)
         self.gallery_grid = QGridLayout(self.gallery)
-        self.gallery_grid.setContentsMargins(8, 8, 8, 8)
+        self.gallery_grid.setContentsMargins(0, 8, 0, 8)
         self.gallery_grid.setHorizontalSpacing(20)
         self.gallery_grid.setVerticalSpacing(20)
         self.content_layout.addWidget(self.gallery)
 
     def _visible_items(self):
-        return [
-            item for item in self.items
-            if (self.model_filter == "all" or item["model"] == self.model_filter)
-        ]
+        return [item for item in self.items if (self.model_filter == "all" or item["model"] == self.model_filter)]
 
     def _set_model_filter(self, model):
         self.model_filter = model
@@ -909,14 +739,14 @@ class DemoShowcaseWidget(QWidget):
         self.model_badge.setText(item["model_name"])
         self.model_badge.setStyleSheet(
             "color: %s; background: %s; border-radius: 10px; padding: 4px 9px;" %
-            (("#6246ea", "rgba(98,70,234,0.10)") if item["model"] == "qwen" else ("#0d9488", "rgba(13,148,136,0.10)"))
+            (("#6246ea", "rgba(98,70,234,0.10)") if item["model"] == "precision" else ("#0d9488", "rgba(13,148,136,0.10)"))
         )
         self.mode_badge.setText(item["mode_label"].split(" · ")[0])
         self.mode_badge.setStyleSheet("color: #525866; background: rgba(0,0,0,0.045); border: 1px solid rgba(0,0,0,0.06); border-radius: 10px; padding: 4px 9px;")
         self.hero_title.setText(item["title"])
         self.hero_subtitle.setText(item["subtitle"])
         self.hero_prompt.setText(item["prompt"])
-        self.sweep_button.setVisible(not item["input_image"].isNull())
+        self.sweep_button.setVisible(bool(item["input_images"]))
         visible = self._visible_items()
         display_index = visible.index(item) + 1 if item in visible else 1
         self.counter.setText("%02d / %02d" % (display_index, len(visible)))
@@ -1200,11 +1030,11 @@ class ControlPanelWidget(ScrollArea):
         self.enableTransparentBackground()
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
 
-    def apply_demo_example(self, prompt: str, reference_path: str):
+    def apply_demo_example(self, prompt: str, reference_paths: list[str]):
         self.parameter_settings_card.apply_example(
             prompt,
-            [reference_path] if reference_path else [],
-            bool(reference_path),
+            reference_paths,
+            bool(reference_paths),
         )
 
 
@@ -1510,28 +1340,26 @@ class ImageEdit(QWidget):
         right_content = PreviewWidget(self)
         control_panel_widget.parameter_settings_card.demo_toggled.connect(right_content.set_demo_visible)
         right_content.demo_visibility_changed.connect(control_panel_widget.parameter_settings_card.set_demo_visible)
-        right_content.demo_apply_requested.connect(
-            lambda item: self._apply_demo_example(
-                item, control_panel_widget, right_content
-            )
-        )
+        right_content.demo_apply_requested.connect(lambda item: self._apply_demo_example(item, control_panel_widget, right_content))
         view_layout.addWidget(right_content, 7)
 
         main_layout.addLayout(view_layout)
 
     @staticmethod
     def _apply_demo_example(item, control_panel_widget, preview_widget):
-        reference_path = ""
-        if not item["input_image"].isNull():
+        reference_paths = []
+        if item["input_images"]:
             try:
                 cache_path = cfg.get(cfg.cachePath)
                 if not cache_path:
                     raise OSError("The application cache directory is not configured.")
                 reference_directory = Path(cache_path) / "image_edit_demo"
                 reference_directory.mkdir(parents=True, exist_ok=True)
-                reference_path = str(reference_directory / (uuid.uuid4().hex + ".png"))
-                if not item["input_image"].save(reference_path, "PNG"):
-                    raise OSError("Unable to encode the demo reference image as PNG.")
+                for input_image in item["input_images"]:
+                    reference_path = str(reference_directory / (uuid.uuid4().hex + ".png"))
+                    if not input_image.save(reference_path, "PNG"):
+                        raise OSError("Unable to encode a demo reference image as PNG.")
+                    reference_paths.append(reference_path)
             except OSError as exc:
                 logger.exception("Unable to save reference image for demo case %s", item["title"])
                 QMessageBox.warning(
@@ -1540,6 +1368,5 @@ class ImageEdit(QWidget):
                     preview_widget.tr("无法保存示例参考图：{0}").format(exc),
                 )
                 return
-
-        control_panel_widget.apply_demo_example(item["prompt"], reference_path)
+        control_panel_widget.apply_demo_example(item["prompt"], reference_paths)
         preview_widget.set_demo_visible(False)
