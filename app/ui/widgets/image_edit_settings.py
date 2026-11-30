@@ -1,10 +1,10 @@
 import os
 import sys
-from PySide6.QtCore import QRegularExpression, QSize, Qt, Signal, QTimer
-from PySide6.QtGui import QColor, QFont, QPixmap, QRegularExpressionValidator
+from PySide6.QtCore import QRegularExpression, QSize, Qt, Signal, QTimer, QPropertyAnimation, QEasingCurve, QPoint, QEvent
+from PySide6.QtGui import QColor, QFont, QPixmap, QRegularExpressionValidator, QPainter
 from PySide6.QtWidgets import (
-    QAbstractScrollArea, QFileDialog, QButtonGroup, QDialog, QFrame, QGridLayout, QHBoxLayout,
-    QLabel, QLineEdit, QMessageBox, QPushButton, QStackedWidget, QTextEdit, QVBoxLayout, QWidget
+    QAbstractScrollArea, QFileDialog, QButtonGroup, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, 
+    QPushButton, QStackedWidget, QTextEdit, QVBoxLayout, QWidget, QGraphicsDropShadowEffect
 )
 from app.ui.common.event_bus import global_event_bus
 from app.ui.common.task_params import LayeredTaskParams
@@ -69,6 +69,151 @@ class SectionHeading(QWidget):
         layout.addLayout(text_layout, 1)
 
 
+class _CheckerIcon(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedSize(12, 12)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(QColor("#93c5fd"))
+        painter.fillRect(self.rect(), QColor("#ffffff"))
+        painter.setBrush(QColor("#93c5fd"))
+        painter.setPen(Qt.NoPen)
+        for row in range(2):
+            for col in range(2):
+                x = col * 6
+                y = row * 6
+                painter.fillRect(x, y, 3, 3, QColor("#93c5fd"))
+                painter.fillRect(x + 3, y + 3, 3, 3, QColor("#93c5fd"))
+        painter.setPen(QColor("#93c5fd"))
+        painter.drawRect(0, 0, 11, 11)
+        painter.end()
+
+
+class _AlphaTemplatePopover(QWidget):
+    def __init__(self, insert_callback, parent=None):
+        super().__init__(parent)
+        self.setWindowFlags(Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setFixedSize(336, 268)
+        self.insert_callback = insert_callback
+
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(25)
+        shadow.setOffset(0, 8)
+        shadow.setColor(QColor(15, 23, 42, 38))
+
+        panel = QFrame(self)
+        panel.setGeometry(0, 0, 336, 268)
+        panel.setStyleSheet("""
+            QFrame {
+                background: #ffffff;
+                border: 1px solid #e2e8f0;
+                border-radius: 10px;
+            }
+            QLabel { border: none; background: transparent; }
+        """)
+        panel.setGraphicsEffect(shadow)
+
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
+
+        title_row = QHBoxLayout()
+        title_row.setContentsMargins(0, 0, 0, 0)
+        title_row.setSpacing(6)
+        title = QLabel(self.tr("透明背景 / Alpha通道提示词规范"), panel)
+        setFont(title, 13, QFont.DemiBold)
+        title.setStyleSheet("color: #0f172a; background: transparent;")
+        title_row.addWidget(title)
+        tag = QLabel("RGBA", panel)
+        tag.setFixedHeight(17)
+        setFont(tag, 10, QFont.DemiBold)
+        tag.setStyleSheet("color: #2563eb; background: #eff6ff; border-radius: 4px; padding: 0px 5px;")
+        title_row.addWidget(tag)
+        title_row.addStretch(1)
+        layout.addLayout(title_row)
+
+        desc = QLabel(self.tr("生成带透明通道（免抠图）图像时，需使用以下固定首尾句式包裹主体描述，点击右侧按钮可直接填入并替换占位符："), panel)
+        desc.setWordWrap(True)
+        setFont(desc, 12)
+        desc.setStyleSheet("color: #64748b; background: transparent; line-height: 1.5;")
+        layout.addWidget(desc)
+
+        layout.addWidget(self._template_card(panel, "🇨🇳 中文模版",
+            "这是一张带有透明度的RGBA格式图像，",
+            "<图片描述>",
+            "。该图像具有alpha通道，背景是透明的。",
+            "zh"))
+        layout.addWidget(self._template_card(panel, "🇺🇸 英文模版 (推荐)",
+            "This is an RGBA image with transparency. ",
+            "<your description>",
+            ". The image has alpha channel and the background is transparent.",
+            "en"))
+
+        self._opacity_animation = QPropertyAnimation(self, b"windowOpacity", self)
+        self._opacity_animation.setDuration(200)
+        self._opacity_animation.setEasingCurve(QEasingCurve.OutCubic)
+
+    def enterEvent(self, event):
+        super().enterEvent(event)
+        callback = getattr(self, "enter_callback", None)
+        if callback:
+            callback()
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        callback = getattr(self, "leave_callback", None)
+        if callback:
+            callback()
+
+    def _template_card(self, parent, lang, prefix, placeholder, suffix, lang_code):
+        card = QFrame(parent)
+        card.setFixedHeight(82)
+        card.setStyleSheet("""
+            QFrame { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; }
+            QFrame:hover { border-color: #93c5fd; }
+            QLabel { border: none; background: transparent; }
+        """)
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(10, 8, 10, 8)
+        card_layout.setSpacing(6)
+
+        top = QHBoxLayout()
+        top.setContentsMargins(0, 0, 0, 0)
+        lang_label = QLabel(lang, card)
+        setFont(lang_label, 11, QFont.DemiBold)
+        lang_label.setStyleSheet("color: #475569;")
+        top.addWidget(lang_label)
+        top.addStretch(1)
+        use_button = QPushButton(self.tr("一键填入"), card)
+        use_button.setCursor(Qt.PointingHandCursor)
+        use_button.setFixedHeight(21)
+        setFont(use_button, 11, QFont.Medium)
+        use_button.setStyleSheet("""
+            QPushButton { color: #3b82f6; background: #ffffff; border: 1px solid #bfdbfe; border-radius: 4px; padding: 2px 8px; }
+            QPushButton:hover { background: #3b82f6; color: #ffffff; border-color: #3b82f6; }
+        """)
+        use_button.clicked.connect(lambda checked=False, code=lang_code: self.insert_callback(code))
+        top.addWidget(use_button)
+        card_layout.addLayout(top)
+
+        text = QLabel(card)
+        text.setTextFormat(Qt.RichText)
+        text.setWordWrap(True)
+        setFont(text, 11)
+        text.setStyleSheet("color: #334155; background: transparent;")
+        text.setText(
+            prefix 
+            + '<span style="color:#2563eb;background:#dbeafe;padding:0 3px;border-radius:3px;font-weight:500">' 
+            + placeholder + '</span>' + suffix
+        )
+        card_layout.addWidget(text)
+        return card
+
+
 class PromptEditorCard(SettingsSection):
     demo_toggled = Signal(bool)
 
@@ -87,10 +232,62 @@ class PromptEditorCard(SettingsSection):
 
         heading_row = QHBoxLayout()
         heading_row.setContentsMargins(0, 0, 0, 0)
+        heading_row.setSpacing(4)
         heading_row.addWidget(SectionHeading("✎", "编辑提示词", parent=self), 1)
+
+        self._alpha_wrapper = QWidget(self)
+        self._alpha_wrapper.setFixedSize(80, 26)
+        self._alpha_wrapper.setMouseTracking(True)
+        self.alpha_button = QPushButton(self._alpha_wrapper)
+        self.alpha_button.setText(self.tr("透明模板"))
+        self.alpha_button.setToolTip(self.tr("查看透明通道提示词规范"))
+        self.alpha_button.setCursor(Qt.PointingHandCursor)
+        self.alpha_button.setFixedSize(80, 26)
+        self.alpha_button.setStyleSheet("""
+            QPushButton {
+                color: #2563eb;
+                background: #eff6ff;
+                border: 1px solid #bfdbfe;
+                border-radius: 6px;
+                text-align: left;
+                padding-left: 20px;
+            }
+            QPushButton:hover {
+                background: #dbeafe;
+                border-color: #bfdbfe;
+            }
+        """)
+        self.alpha_checker = _CheckerIcon(self.alpha_button)
+        self.alpha_checker.move(7, 7)
+        self.alpha_checker.setAttribute(Qt.WA_TransparentForMouseEvents)
+
+        self.alpha_button.clicked.connect(self._toggle_alpha_template)
+        self._alpha_wrapper.installEventFilter(self)
+
+        self._alpha_popover = _AlphaTemplatePopover(self._apply_alpha_template, self)
+        self._alpha_popover_enter_timer = QTimer(self)
+        self._alpha_popover_enter_timer.setSingleShot(True)
+        self._alpha_popover_enter_timer.timeout.connect(self._alpha_popover.hide)
+        self._alpha_popover.enter_callback = self._alpha_popover_enter_timer.stop
+        self._alpha_popover.leave_callback = self._alpha_popover_leave
+
+        heading_row.addWidget(self._alpha_wrapper, 0, Qt.AlignTop)
+
+        self._template_toast = QLabel(self.tr("已填入透明通道模板，请直接输入主体描述"), self)
+        self._template_toast.setFixedHeight(30)
+        setFont(self._template_toast, 12)
+        self._template_toast.setAlignment(Qt.AlignCenter)
+        self._template_toast.setStyleSheet("color: #ffffff; background: #1e293b; border-radius: 6px; padding: 7px 14px;")
+        self._template_toast.adjustSize()
+        self._template_toast.hide()
+        self._template_toast.raise_()
+        self._template_toast_timer = QTimer(self)
+        self._template_toast_timer.setSingleShot(True)
+        self._template_toast_timer.timeout.connect(self._template_toast.hide)
 
         self._demo_visible = False
         self.demo_button = QPushButton("✨ 试试示例", self)
+        self.demo_button.setFixedHeight(26)
         self.demo_button.setCursor(Qt.PointingHandCursor)
         self.demo_button.setProperty("demoActive", False)
         self.demo_button.setStyleSheet(self._demo_button_style())
@@ -124,6 +321,7 @@ class PromptEditorCard(SettingsSection):
         self.prompt_edit.textChanged.connect(self._on_prompt_changed)
 
         self.clear_button = QPushButton("清空", self)
+        self.clear_button.setFixedHeight(26)
         self.clear_button.setCursor(Qt.PointingHandCursor)
         self.clear_button.setStyleSheet(self._text_button_style())
         self.clear_button.clicked.connect(self.prompt_edit.clear)
@@ -146,6 +344,65 @@ class PromptEditorCard(SettingsSection):
         self.content_layout.addLayout(footer)
         self._update_character_count()
 
+    def eventFilter(self, watched, event):
+        if watched is self._alpha_wrapper:
+            if event.type() == QEvent.Enter:
+                self._alpha_enter(event)
+            elif event.type() == QEvent.Leave:
+                self._alpha_leave(event)
+        return super().eventFilter(watched, event)
+
+    def _alpha_enter(self, event):
+        self._alpha_popover_enter_timer.stop()
+        self._show_alpha_popover()
+
+    def _alpha_leave(self, event):
+        self._alpha_popover_enter_timer.start(180)
+
+    def _alpha_popover_leave(self, event=None):
+        self._alpha_popover_enter_timer.start(180)
+
+    def _show_alpha_popover(self):
+        if not self._alpha_popover.isVisible():
+            button_right = self.alpha_button.mapToGlobal(QPoint(self.alpha_button.width(), 0))
+            button_bottom = self.alpha_button.mapToGlobal(QPoint(0, self.alpha_button.height()))
+            x = button_right.x() + 12 - self._alpha_popover.width()
+            y = button_bottom.y() + 8
+            self._alpha_popover.move(x, y)
+            self._alpha_popover.setWindowOpacity(0.0)
+            self._alpha_popover.show()
+            self._alpha_popover.raise_()
+            self._alpha_popover._opacity_animation.stop()
+            self._alpha_popover._opacity_animation.setStartValue(0.0)
+            self._alpha_popover._opacity_animation.setEndValue(1.0)
+            self._alpha_popover._opacity_animation.start()
+
+    def _toggle_alpha_template(self):
+        if self._alpha_popover.isVisible():
+            self._alpha_popover.hide()
+        else:
+            self._show_alpha_popover()
+
+    def _apply_alpha_template(self, lang_code):
+        if lang_code == "zh":
+            text = "这是一张带有透明度的RGBA格式图像，<图片描述>。该图像具有alpha通道，背景是透明的。"
+            placeholder = "<图片描述>"
+        else:
+            text = "This is an RGBA image with transparency. <your description>. The image has alpha channel and the background is transparent."
+            placeholder = "<your description>"
+        self.set_prompt(text)
+        cursor = self.prompt_edit.textCursor()
+        cursor.setPosition(text.index(placeholder))
+        cursor.setPosition(text.index(placeholder) + len(placeholder), cursor.MoveMode.KeepAnchor)
+        self.prompt_edit.setTextCursor(cursor)
+        self.prompt_edit.setFocus()
+        self._alpha_popover.hide()
+        self._template_toast.adjustSize()
+        self._template_toast.move((self.width() - self._template_toast.width()) // 2, 20)
+        self._template_toast.show()
+        self._template_toast.raise_()
+        self._template_toast_timer.start(2400)
+
     def set_prompt(self, prompt: str):
         self.prompt_edit.setPlainText(prompt)
 
@@ -167,8 +424,8 @@ class PromptEditorCard(SettingsSection):
                 color: #2563eb;
                 background: #eff6ff;
                 border: 1px solid #bfdbfe;
-                border-radius: 7px;
-                padding: 5px 9px;
+                border-radius: 6px;
+                padding: 0px 8px;
             }
             QPushButton:hover {
                 color: #1d4ed8;
@@ -195,8 +452,8 @@ class PromptEditorCard(SettingsSection):
                 color: %(muted)s;
                 background: transparent;
                 border: none;
-                border-radius: 7px;
-                padding: 5px 8px;
+                border-radius: 6px;
+                padding: 0px 4px;
             }
             QPushButton:hover {
                 color: #e11d48;
