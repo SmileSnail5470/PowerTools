@@ -77,7 +77,7 @@ class PromptEditorCard(SettingsSection):
         params: LayeredTaskParams,
         parent=None,
         prompt_path: str = "task.prompt",
-        max_characters: int = 600,
+        max_characters: int = 3000,
         placeholder: str = "描述你希望如何编辑图片，可使用自然语言说明主体、风格与细节。",
     ):
         super().__init__(parent)
