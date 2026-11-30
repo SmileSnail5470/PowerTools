@@ -70,6 +70,8 @@ class SectionHeading(QWidget):
 
 
 class PromptEditorCard(SettingsSection):
+    demo_toggled = Signal(bool)
+
     def __init__(
         self,
         params: LayeredTaskParams,
@@ -86,6 +88,14 @@ class PromptEditorCard(SettingsSection):
         heading_row = QHBoxLayout()
         heading_row.setContentsMargins(0, 0, 0, 0)
         heading_row.addWidget(SectionHeading("✎", "编辑提示词", parent=self), 1)
+
+        self._demo_visible = False
+        self.demo_button = QPushButton("✨ 试试示例", self)
+        self.demo_button.setCursor(Qt.PointingHandCursor)
+        self.demo_button.setProperty("demoActive", False)
+        self.demo_button.setStyleSheet(self._demo_button_style())
+        self.demo_button.clicked.connect(self._toggle_demo)
+        heading_row.addWidget(self.demo_button, 0, Qt.AlignTop)
 
         colors = _card_colors()
         self.prompt_edit = QTextEdit(self)
@@ -138,6 +148,44 @@ class PromptEditorCard(SettingsSection):
 
     def set_prompt(self, prompt: str):
         self.prompt_edit.setPlainText(prompt)
+
+    def set_demo_visible(self, visible: bool):
+        self._demo_visible = visible
+        self.demo_button.setText("✖️ 关闭示例" if visible else "✨ 试试示例")
+        self.demo_button.setProperty("demoActive", visible)
+        self.demo_button.style().unpolish(self.demo_button)
+        self.demo_button.style().polish(self.demo_button)
+
+    def _toggle_demo(self):
+        self.set_demo_visible(not self._demo_visible)
+        self.demo_toggled.emit(self._demo_visible)
+
+    @staticmethod
+    def _demo_button_style():
+        return """
+            QPushButton {
+                color: #2563eb;
+                background: #eff6ff;
+                border: 1px solid #bfdbfe;
+                border-radius: 7px;
+                padding: 5px 9px;
+            }
+            QPushButton:hover {
+                color: #1d4ed8;
+                background: #dbeafe;
+                border-color: #93c5fd;
+            }
+            QPushButton[demoActive="true"] {
+                color: #1d4ed8;
+                background: #eff6ff;
+                border: 1px solid #93c5fd;
+            }
+            QPushButton[demoActive="true"]:hover {
+                color: #1e40af;
+                background: #dbeafe;
+                border-color: #60a5fa;
+            }
+        """
 
     @staticmethod
     def _text_button_style():
@@ -906,24 +954,6 @@ class ParameterSettingsCard(QFrame):
         header_layout.addWidget(icon)
         header_layout.addWidget(title)
         header_layout.addWidget(divider, 1)
-        self.demo_button = QPushButton(self.tr("展示 Demo"), header)
-        self.demo_button.setCursor(Qt.PointingHandCursor)
-        self.demo_button.setStyleSheet("""
-            QPushButton {
-                color: #334155;
-                background: #f1f5f9;
-                border: 1px solid #e2e8f0;
-                border-radius: 8px;
-                padding: 5px 10px;
-            }
-            QPushButton:hover {
-                color: #1d4ed8;
-                background: #eff6ff;
-                border-color: #bfdbfe;
-            }
-        """)
-        self.demo_button.clicked.connect(self._toggle_demo)
-        header_layout.addWidget(self.demo_button)
         layout.addWidget(header)
 
         self.stack = _CurrentPageStackedWidget(self)
@@ -932,6 +962,7 @@ class ParameterSettingsCard(QFrame):
 
         for model_name, panel_type in MODEL_SETTINGS_PANELS.items():
             panel = panel_type(params, self.stack)
+            panel.prompt_editor_card.demo_toggled.connect(lambda visible, card=self: card.demo_toggled.emit(visible))
             self._panels[model_name] = panel
             self.stack.addWidget(panel)
 
@@ -955,11 +986,8 @@ class ParameterSettingsCard(QFrame):
 
     def set_demo_visible(self, visible: bool):
         self._demo_visible = visible
-        self.demo_button.setText(self.tr("关闭 Demo") if visible else self.tr("展示 Demo"))
-
-    def _toggle_demo(self):
-        self.set_demo_visible(not self._demo_visible)
-        self.demo_toggled.emit(self._demo_visible)
+        for panel in self._panels.values():
+            panel.prompt_editor_card.set_demo_visible(visible)
 
     def set_model(self, model_name: str):
         panel = self._panels.get(model_name, self._placeholder)
