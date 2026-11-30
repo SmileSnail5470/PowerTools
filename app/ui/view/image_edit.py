@@ -1,5 +1,6 @@
 import json
 import logging
+import math
 import os
 import sys
 import uuid
@@ -10,7 +11,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget, QLabel, QHBoxLayout, QStackedWidget, QStackedLayout, QLineEdit, QFileDialog, QButtonGroup, QPushButton, 
     QFrame, QGridLayout, QScrollArea, QMessageBox, QGraphicsDropShadowEffect, QSizePolicy
 )
-from PySide6.QtGui import QFont, QColor, QAction, QPixmap, QPainter, QPen, QPainterPath
+from PySide6.QtGui import QFont, QColor, QAction, QPixmap, QImage, QPainter, QPen, QPainterPath
 from app.ui.library.qfluentwidgets import (
     setFont, HeaderCardWidget, ScrollArea, PushButton, CaptionLabel, FlowLayout, LineEdit, FluentIcon, TeachingTip, InfoBarIcon, 
     TeachingTipTailPosition, MessageBox
@@ -126,6 +127,82 @@ def _build_demo_items(cases: list[dict], image_directory: str, category: str):
             "output_image": output_image,
         })
     return items
+
+
+def _iter_partitions(count: int):
+    if count <= 0:
+        yield []
+        return
+    for first in range(1, count + 1):
+        for rest in _iter_partitions(count - first):
+            yield [first] + rest
+
+
+def _justified_layout(aspects: list[float], groups: list[int], length: int, gap: int):
+    rects, start, y = [], 0, 0.0
+    for count in groups:
+        row_aspects = aspects[start:start + count]
+        row_height = (length - gap * (count - 1)) / sum(row_aspects)
+        x = 0.0
+        for aspect in row_aspects:
+            rects.append((x, y, aspect * row_height, row_height))
+            x += aspect * row_height + gap
+        y += row_height + gap
+        start += count
+    return rects, y - gap
+
+
+def _compose_reference_preview(reference_paths: list[str], canvas_size: int = 2048) -> Optional[str]:
+    images = []
+    for path in reference_paths:
+        image = QImage(path)
+        images.append(image)
+    gap = max(4, round(canvas_size * 0.006))
+    aspects = [image.width() / image.height() for image in images]
+    best = None
+    for transposed in (False, True):
+        layout_aspects = [1 / aspect for aspect in aspects] if transposed else aspects
+        for groups in _iter_partitions(len(images)):
+            rects, extent = _justified_layout(layout_aspects, groups, canvas_size, gap)
+            # 兼顾整体接近正方形与各图大小均衡，避免出现一张大图配一排小图
+            log_areas = [math.log(w * h) for _, _, w, h in rects]
+            mean_area = sum(log_areas) / len(log_areas)
+            area_spread = math.sqrt(sum((v - mean_area) ** 2 for v in log_areas) / len(log_areas))
+            score = abs(math.log(canvas_size / extent)) + 0.5 * area_spread
+            if best is None or score < best[0] - 1e-9:
+                best = (score, transposed, layout_aspects, groups, extent)
+    _, transposed, layout_aspects, groups, extent = best
+    length = canvas_size
+    if extent > canvas_size:
+        length = max(gap * len(images), round(canvas_size * canvas_size / extent))
+    rects, extent = _justified_layout(layout_aspects, groups, length, gap)
+    if transposed:
+        rects = [(y, x, h, w) for x, y, w, h in rects]
+        width, height = round(extent), length
+    else:
+        width, height = length, round(extent)
+    canvas = QImage(max(1, width), max(1, height), QImage.Format_RGB32)
+    canvas.fill(QColor("#ffffff"))
+    painter = QPainter(canvas)
+    painter.setRenderHint(QPainter.SmoothPixmapTransform)
+    for image, (x, y, w, h) in zip(images, rects):
+        target = QRect(round(x), round(y), max(1, round(x + w) - round(x)), max(1, round(y + h) - round(y)))
+        scaled = image.scaled(target.size(), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        painter.drawImage(target.topLeft(), scaled)
+    painter.end()
+    cache_root = cfg.get(cfg.cachePath)
+    output_dir = Path(cache_root) / "image_edit" / "reference_previews"
+    try:
+        output_dir.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        logger.exception("Unable to create reference preview directory %s", output_dir)
+        return None
+    stem = Path(reference_paths[0]).stem
+    output_path = output_dir / f"{stem}_{len(images)}refs_{uuid.uuid4().hex[:8]}.jpg"
+    if not canvas.save(str(output_path), "JPG", 92):
+        logger.warning("Unable to save reference preview image %s", output_path)
+        return None
+    return str(output_path)
 
 
 def _draw_contain(painter: QPainter, pixmap: QPixmap, target: QRect):
@@ -1283,6 +1360,9 @@ class HeaderWidget(QWidget):
         if not reference_paths:
             global_event_bus.imageEdit_PreviewMode.emit("single")
             input_path = output_file
+        preview_path = input_path
+        if reference_paths and len(reference_paths) > 1:
+            preview_path = _compose_reference_preview(reference_paths) or input_path
 
         global_event_bus.imageEdit_ImageNavigationInit.emit()
         self.is_batch_task = False
@@ -1296,11 +1376,11 @@ class HeaderWidget(QWidget):
 
         image_edit_active_futures.clear()
 
-        def submit_task(func, args, kwargs, input_path):
-            retry_callback = lambda f=func, a=args, k=kwargs, p=input_path: submit_task(f, a, k, p)
+        def submit_task(func, args, kwargs, input_path, preview_path):
+            retry_callback = lambda f=func, a=args, k=kwargs, p=input_path, v=preview_path: submit_task(f, a, k, p, v)
             future = global_task_manager.submit(func, *args, **kwargs)
             image_edit_active_futures.append(future)
-            future.finished.connect(lambda result, path=input_path: self._task_finished(path, result))
+            future.finished.connect(lambda result, path=preview_path: self._task_finished(path, result))
             future.failed.connect(
                 lambda error, path=input_path, retry=retry_callback: image_edit_task_status_model.report_failure(path, error, retry)
             )
@@ -1309,7 +1389,7 @@ class HeaderWidget(QWidget):
             )
             future.progress.connect(lambda value, msg, path=input_path: self._task_progress(path, value, msg))
 
-        submit_task(func, args, kwargs, input_path)
+        submit_task(func, args, kwargs, input_path, preview_path)
 
         TeachingTip.create(
             target=self.process_btn,
