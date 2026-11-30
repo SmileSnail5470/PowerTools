@@ -1,7 +1,7 @@
 import os
 import sys
 from PySide6.QtCore import QRegularExpression, QSize, Qt, Signal, QTimer, QPropertyAnimation, QEasingCurve, QPoint, QEvent
-from PySide6.QtGui import QColor, QFont, QPixmap, QRegularExpressionValidator, QPainter
+from PySide6.QtGui import QColor, QCursor, QFont, QPixmap, QRegularExpressionValidator, QPainter
 from PySide6.QtWidgets import (
     QAbstractScrollArea, QFileDialog, QButtonGroup, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, 
     QPushButton, QStackedWidget, QTextEdit, QVBoxLayout, QWidget, QGraphicsDropShadowEffect
@@ -267,7 +267,7 @@ class PromptEditorCard(SettingsSection):
         self._alpha_popover = _AlphaTemplatePopover(self._apply_alpha_template, self)
         self._alpha_popover_enter_timer = QTimer(self)
         self._alpha_popover_enter_timer.setSingleShot(True)
-        self._alpha_popover_enter_timer.timeout.connect(self._alpha_popover.hide)
+        self._alpha_popover_enter_timer.timeout.connect(self._hide_alpha_popover_if_mouse_outside)
         self._alpha_popover.enter_callback = self._alpha_popover_enter_timer.stop
         self._alpha_popover.leave_callback = self._alpha_popover_leave
 
@@ -361,6 +361,14 @@ class PromptEditorCard(SettingsSection):
 
     def _alpha_popover_leave(self, event=None):
         self._alpha_popover_enter_timer.start(180)
+
+    def _hide_alpha_popover_if_mouse_outside(self):
+        cursor_pos = QCursor.pos()
+        over_wrapper = self._alpha_wrapper.rect().contains(self._alpha_wrapper.mapFromGlobal(cursor_pos))
+        if over_wrapper or self._alpha_popover.geometry().contains(cursor_pos):
+            self._alpha_popover_enter_timer.start(180)
+            return
+        self._alpha_popover.hide()
 
     def _show_alpha_popover(self):
         if not self._alpha_popover.isVisible():
