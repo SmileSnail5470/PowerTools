@@ -263,6 +263,7 @@ class PromptEditorCard(SettingsSection):
 
         self.alpha_button.clicked.connect(self._toggle_alpha_template)
         self._alpha_wrapper.installEventFilter(self)
+        self._alpha_wrapper.hide()
 
         self._alpha_popover = _AlphaTemplatePopover(self._apply_alpha_template, self)
         self._alpha_popover_enter_timer = QTimer(self)
@@ -361,6 +362,12 @@ class PromptEditorCard(SettingsSection):
 
     def _alpha_popover_leave(self, event=None):
         self._alpha_popover_enter_timer.start(180)
+
+    def set_alpha_template_visible(self, visible: bool):
+        self._alpha_wrapper.setVisible(visible)
+        if not visible:
+            self._alpha_popover_enter_timer.stop()
+            self._alpha_popover.hide()
 
     def _hide_alpha_popover_if_mouse_outside(self):
         cursor_pos = QCursor.pos()
@@ -729,7 +736,7 @@ class ReferenceImageCard(SettingsSection):
             self.area_info.setText(self.tr("{0} 张参考图已保存至缓存").format(edited_count))
 
 
-def _create_edit_mode_selector(parent, reference_card, resolution_settings_card):
+def _create_edit_mode_selector(parent, reference_card, resolution_settings_card, on_mode_changed=None):
     colors = _card_colors()
     selector = QWidget(parent)
     layout = QVBoxLayout(selector)
@@ -843,6 +850,8 @@ def _create_edit_mode_selector(parent, reference_card, resolution_settings_card)
         is_image_edit = mode == "image_edit"
         reference_card.setVisible(is_image_edit)
         resolution_settings_card.set_image_edit_mode(is_image_edit)
+        if on_mode_changed is not None:
+            on_mode_changed(mode)
         _propagate_geometry_update()
         QTimer.singleShot(0, _propagate_geometry_update)
 
@@ -1124,9 +1133,14 @@ class GeneralEditSettingsPanel(QWidget):
         layout.setSpacing(14)
         self.reference_image_card = ReferenceImageCard(params, self)
         self.resolution_settings_card = ResolutionSettingsCard(params, self)
-        self.mode_selector = _create_edit_mode_selector(self, self.reference_image_card, self.resolution_settings_card)
-        layout.addWidget(self.mode_selector)
         self.prompt_editor_card = PromptEditorCard(params, self)
+        self.mode_selector = _create_edit_mode_selector(
+            self,
+            self.reference_image_card,
+            self.resolution_settings_card,
+            lambda mode: self.prompt_editor_card.set_alpha_template_visible(mode=="text_to_image"),
+        )
+        layout.addWidget(self.mode_selector)
         layout.addWidget(self.prompt_editor_card)
         layout.addWidget(self.reference_image_card)
         layout.addWidget(self.resolution_settings_card)
@@ -1146,9 +1160,14 @@ class PrecisionEditSettingsPanel(QWidget):
         layout.setSpacing(14)
         self.reference_image_card = ReferenceImageCard(params, self)
         self.resolution_settings_card = ResolutionSettingsCard(params, self)
-        self.mode_selector = _create_edit_mode_selector(self, self.reference_image_card, self.resolution_settings_card)
-        layout.addWidget(self.mode_selector)
         self.prompt_editor_card = PromptEditorCard(params, self)
+        self.mode_selector = _create_edit_mode_selector(
+            self,
+            self.reference_image_card,
+            self.resolution_settings_card,
+            lambda mode: self.prompt_editor_card.set_alpha_template_visible(mode == "text_to_image"),
+        )
+        layout.addWidget(self.mode_selector)
         layout.addWidget(self.prompt_editor_card)
         layout.addWidget(self.reference_image_card)
         layout.addWidget(self.resolution_settings_card)
