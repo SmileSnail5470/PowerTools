@@ -17,7 +17,7 @@ from app.ui.library.qfluentwidgets import (
 )
 from app.ui.widgets.gradient_header_widget import GradientHeader
 from app.ui.widgets.custom_card_group_widget import StyleCard
-from app.ui.widgets.image_preview_widget import SyncImageViewer, ImageNavigationWidget
+from app.ui.widgets.image_preview_widget import SyncImageViewer, ImageNavigationWidget, ScrollBar
 from app.ui.widgets.status_bar_widget import StatusInfoWidget
 from app.ui.widgets.task_info_messagebox_widget import TaskInfoMessageBox
 from app.ui.widgets.image_edit_settings import ParameterSettingsCard
@@ -335,7 +335,7 @@ class DemoGalleryCard(QPushButton):
         model = QLabel(model_name, content)
         model.setStyleSheet(
             "color: %s; background: %s; border-radius: 8px; padding: 2px 6px;" %
-            (("#6246ea", "rgba(98,70,234,0.10)") if item["model"] == "precision" else ("#0d9488", "rgba(13,148,136,0.10)"))
+            (("#6246ea", "#ede9fe") if item["model"] == "precision" else ("#0d9488", "#ccfbf1"))
         )
         model.setAlignment(Qt.AlignCenter)
         setFont(model, 9, QFont.DemiBold)
@@ -463,18 +463,21 @@ class DemoShowcaseWidget(QWidget):
         self.items.extend(_build_demo_items(demo_cases["general"], "general_edit", "general"))
         if not self.items:
             raise ValueError("No image-edit demo cases are available")
-        self.active_item = self.items[0]
+        self.active_item = self.items[1]
         self.model_filter = "all"
-        self.setStyleSheet("QWidget#demoShowcase { background: #f4f5f8; color: #14151a; }")
+        self.setStyleSheet("QWidget#demoShowcase { background: #f8fafc; color: #14151a; }")
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         self.scroll = QScrollArea(self)
         self.scroll.setWidgetResizable(True)
+        self.scroll.setVerticalScrollBar(ScrollBar(Qt.Vertical, self.scroll))
+        self.scroll.setHorizontalScrollBar(ScrollBar(Qt.Horizontal, self.scroll))
         self.scroll.setFrameShape(QFrame.NoFrame)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
+        self.scroll.setStyleSheet("QScrollArea { background: #f8fafc; border: none; } QScrollArea > QWidget > QWidget { background: #f8fafc; }")
         content = QWidget(self.scroll)
+        content.setStyleSheet("background: #f8fafc;")
         self.content_layout = QVBoxLayout(content)
         self.content_layout.setContentsMargins(16, 16, 18, 20)
         self.content_layout.setSpacing(17)
@@ -503,7 +506,7 @@ class DemoShowcaseWidget(QWidget):
         header = QFrame(parent)
         header.setStyleSheet("""
             QFrame {
-                background: rgba(255,255,255,0.82);
+                background: #ffffff;
                 border: 1px solid rgba(15,23,42,0.08);
                 border-radius: 17px;
             }
@@ -526,6 +529,7 @@ class DemoShowcaseWidget(QWidget):
         title_layout = QVBoxLayout()
         title_layout.setSpacing(2)
         title = QLabel("从案例开始，快速了解图像编辑和图像生成", header)
+        title.setStyleSheet("color: #14151a; background: transparent;")
         setFont(title, 14, QFont.DemiBold)
         subtitle = QLabel("点击下方精选作品卡片可预览详细信息。", header)
         subtitle.setStyleSheet("color: #64748b;")
@@ -536,7 +540,7 @@ class DemoShowcaseWidget(QWidget):
         layout.addLayout(brand, 1)
 
         model_filter = QFrame(header)
-        model_filter.setStyleSheet("QFrame { background: rgba(0,0,0,0.045); border: 1px solid rgba(0,0,0,0.06); border-radius: 12px; }")
+        model_filter.setStyleSheet("QFrame { background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 12px; }")
         model_filter_layout = QHBoxLayout(model_filter)
         model_filter_layout.setContentsMargins(3, 3, 3, 3)
         model_filter_layout.setSpacing(2)
@@ -596,13 +600,14 @@ class DemoShowcaseWidget(QWidget):
         self.hero = QFrame(parent)
         self.hero.setStyleSheet("""
             QFrame#demoHero {
-                background: rgba(255,255,255,0.82);
+                background: #ffffff;
                 border: 1px solid rgba(15,23,42,0.08);
                 border-radius: 20px;
             }
             QLabel { background: transparent; border: none; }
         """)
         self.hero.setObjectName("demoHero")
+        self.hero.setFixedHeight(450)
         layout = QHBoxLayout(self.hero)
         layout.setContentsMargins(14, 14, 18, 14)
         layout.setSpacing(18)
@@ -619,13 +624,16 @@ class DemoShowcaseWidget(QWidget):
         badges = QHBoxLayout()
         badges.setSpacing(6)
         self.model_badge = QLabel(details)
+        self.model_badge.setStyleSheet("color: #525866; background: #ede9fe; border-radius: 10px; padding: 4px 9px;")
         self.mode_badge = QLabel(details)
+        self.mode_badge.setStyleSheet("color: #525866; background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 10px; padding: 4px 9px;")
         badges.addWidget(self.model_badge)
         badges.addWidget(self.mode_badge)
         badges.addStretch(1)
         details_layout.addLayout(badges)
 
         self.hero_title = QLabel(details)
+        self.hero_title.setStyleSheet("color: #14151a; background: transparent;")
         self.hero_title.setWordWrap(True)
         setFont(self.hero_title, 16, QFont.DemiBold)
         details_layout.addWidget(self.hero_title)
@@ -637,7 +645,10 @@ class DemoShowcaseWidget(QWidget):
         details_layout.addWidget(self.hero_subtitle)
 
         prompt_frame = QFrame(details)
-        prompt_frame.setStyleSheet("QFrame { background: rgba(255,255,255,0.9); border: 1px solid rgba(15,23,42,0.08); border-radius: 14px; } QLabel { background: transparent; border: none; }")
+        prompt_frame.setStyleSheet("""
+            QFrame { background: #f8fafc; border: 1px solid rgba(15,23,42,0.08); border-radius: 14px; } 
+            QLabel { background: transparent; border: none; }
+        """)
         prompt_layout = QVBoxLayout(prompt_frame)
         prompt_layout.setContentsMargins(12, 10, 12, 11)
         prompt_layout.setSpacing(6)
@@ -645,14 +656,31 @@ class DemoShowcaseWidget(QWidget):
         prompt_heading.setStyleSheet("color: #868c98;")
         setFont(prompt_heading, 9, QFont.DemiBold)
         prompt_layout.addWidget(prompt_heading)
-        self.hero_prompt = QLabel(prompt_frame)
+
+        prompt_scroll = QScrollArea(prompt_frame)
+        prompt_scroll.setWidgetResizable(True)
+        prompt_scroll.setFrameShape(QFrame.NoFrame)
+        prompt_scroll.setVerticalScrollBar(ScrollBar(Qt.Vertical, prompt_scroll))
+        prompt_scroll.setHorizontalScrollBar(ScrollBar(Qt.Horizontal, prompt_scroll))
+        prompt_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        prompt_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        prompt_scroll.setStyleSheet("QScrollArea { background: #f8fafc; border: none; }")
+        prompt_content = QWidget(prompt_scroll)
+        prompt_content.setStyleSheet("background: #f8fafc;")
+        prompt_content_layout = QVBoxLayout(prompt_content)
+        prompt_content_layout.setContentsMargins(0, 0, 4, 0)
+        prompt_content_layout.setSpacing(0)
+        self.hero_prompt = QLabel(prompt_content)
+        self.hero_prompt.setStyleSheet("color: #14151a; background: transparent;")
         self.hero_prompt.setWordWrap(True)
         self.hero_prompt.setTextInteractionFlags(Qt.TextSelectableByMouse)
         setFont(self.hero_prompt, 10)
-        prompt_layout.addWidget(self.hero_prompt)
+        prompt_content_layout.addWidget(self.hero_prompt)
+        prompt_content_layout.addStretch(1)
+        prompt_scroll.setWidget(prompt_content)
+        prompt_layout.addWidget(prompt_scroll, 1)
         details_layout.addWidget(prompt_frame)
 
-        details_layout.addStretch(1)
         action_row = QHBoxLayout()
         self.counter = QLabel(details)
         self.counter.setStyleSheet("color: #868c98;")
@@ -699,6 +727,7 @@ class DemoShowcaseWidget(QWidget):
         heading_labels = QVBoxLayout()
         heading_labels.setSpacing(2)
         title = QLabel("精选样例陈列 · Curated Gallery", parent)
+        title.setStyleSheet("color: #14151a; background: transparent;")
         setFont(title, 13, QFont.DemiBold)
         subtitle = QLabel("选择作品切换主舞台，查看生成效果与编辑前后对比", parent)
         subtitle.setStyleSheet("color: #64748b;")
@@ -708,7 +737,7 @@ class DemoShowcaseWidget(QWidget):
         heading.addLayout(heading_labels, 1)
         self.count_label = QLabel(parent)
         self.count_label.setAlignment(Qt.AlignCenter)
-        self.count_label.setStyleSheet("color: #525866; background: rgba(255,255,255,0.8); border: 1px solid rgba(15,23,42,0.08); border-radius: 10px; padding: 3px 8px;")
+        self.count_label.setStyleSheet("color: #525866; background: #ffffff; border: 1px solid rgba(15,23,42,0.08); border-radius: 10px; padding: 3px 8px;")
         setFont(self.count_label, 11)
         heading.addWidget(self.count_label, 0, Qt.AlignRight | Qt.AlignVCenter)
         self.content_layout.addLayout(heading)
@@ -736,13 +765,13 @@ class DemoShowcaseWidget(QWidget):
     def _select_item(self, item):
         self.active_item = item
         self.hero_artwork.set_artwork(item["output_image"], item["input_image"])
-        self.model_badge.setText(item["model_name"])
+        self.model_badge.setText("精细编辑" if item["model"] == "precision" else "通用编辑")
         self.model_badge.setStyleSheet(
             "color: %s; background: %s; border-radius: 10px; padding: 4px 9px;" %
-            (("#6246ea", "rgba(98,70,234,0.10)") if item["model"] == "precision" else ("#0d9488", "rgba(13,148,136,0.10)"))
+            (("#6246ea", "#ede9fe") if item["model"] == "precision" else ("#0d9488", "#ccfbf1"))
         )
         self.mode_badge.setText(item["mode_label"].split(" · ")[0])
-        self.mode_badge.setStyleSheet("color: #525866; background: rgba(0,0,0,0.045); border: 1px solid rgba(0,0,0,0.06); border-radius: 10px; padding: 4px 9px;")
+        self.mode_badge.setStyleSheet("color: #525866; background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 10px; padding: 4px 9px;")
         self.hero_title.setText(item["title"])
         self.hero_subtitle.setText(item["subtitle"])
         self.hero_prompt.setText(item["prompt"])
@@ -1031,11 +1060,7 @@ class ControlPanelWidget(ScrollArea):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
 
     def apply_demo_example(self, prompt: str, reference_paths: list[str]):
-        self.parameter_settings_card.apply_example(
-            prompt,
-            reference_paths,
-            bool(reference_paths),
-        )
+        self.parameter_settings_card.apply_example(prompt, reference_paths, bool(reference_paths))
 
 
 class PreviewWidget(QWidget):
