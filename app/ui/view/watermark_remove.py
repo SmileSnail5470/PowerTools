@@ -313,7 +313,11 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         image_layout.setHorizontalSpacing(8)
         image_layout.setVerticalSpacing(8)
 
-        general_edit_card = StyleCard("#667eea", self.tr("智能重绘"), self.tr("复杂场景，效果好"), vertical_layout=True)
+        precision_edit_card = StyleCard("#f97316", self.tr("精准修复"), self.tr("高质量，精细修复"), vertical_layout=True, badge=self.tr("效果推荐"))
+        precision_edit_card.set_name("precision_edit")
+        image_layout.addWidget(precision_edit_card)
+        
+        general_edit_card = StyleCard("#667eea", self.tr("智能重绘"), self.tr("通用修复，复杂场景适用"), vertical_layout=True, badge=self.tr("效果推荐"))
         general_edit_card.set_name("general_edit")
         image_layout.addWidget(general_edit_card)
 
@@ -321,13 +325,13 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         object_removal_card.set_name("object_removal")
         image_layout.addWidget(object_removal_card)
 
-        patchwiper_card = StyleCard("#4facfe", self.tr("细节增强"), self.tr("细节重建，不适合字幕"), vertical_layout=True)
-        patchwiper_card.set_name("patchwiper")
-        image_layout.addWidget(patchwiper_card)
-
         coordfill_card = StyleCard("#fbc2eb", self.tr("快速填充"), self.tr("简单背景，极速处理"), vertical_layout=True)
         coordfill_card.set_name("coordfill")
         image_layout.addWidget(coordfill_card)
+        
+        patchwiper_card = StyleCard("#4facfe", self.tr("细节增强"), self.tr("细节重建，不适合字幕"), vertical_layout=True)
+        patchwiper_card.set_name("patchwiper")
+        image_layout.addWidget(patchwiper_card)
 
         lama_card = StyleCard("#84fab0", self.tr("自然保守"), self.tr("自然衔接，保留不足"), vertical_layout=True)
         lama_card.set_name("lama")
@@ -342,10 +346,11 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         image_layout.addWidget(grig_card)
 
         self.image_cards = [
+            precision_edit_card,
             general_edit_card, 
             object_removal_card,
-            patchwiper_card,
             coordfill_card,
+            patchwiper_card,
             lama_card,  
             emdf_card, 
             grig_card

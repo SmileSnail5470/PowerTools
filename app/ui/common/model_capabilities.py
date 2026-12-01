@@ -19,6 +19,7 @@ class ModelCapabilities:
 
 
 MODEL_CAPABILITIES = {
+    "precision_edit": ModelCapabilities(True, True),
     "general_edit": ModelCapabilities(True, True),
     "object_removal": ModelCapabilities(True, False),
     "patchwiper": ModelCapabilities(True, False),
