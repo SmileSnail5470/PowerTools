@@ -778,7 +778,6 @@ class _ThumbCard(QWidget):
         self.setFixedSize(152, self._SIZE + 42)
         self.setCursor(QCursor(Qt.PointingHandCursor))
         self.setMouseTracking(True)
-        self.setToolTip(f"切片 {self._idx_lbl} · 第 {row + 1} 行，第 {col + 1} 列\n{self._size_lbl} px")
 
     def set_selected(self, v: bool):
         if self._selected != v:
@@ -1370,9 +1369,6 @@ class _RightPanel(QWidget):
         self._sel_summary = QLabel("—")
         self._sel_summary.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         self._sel_summary.setAlignment(Qt.AlignCenter)
-        self._sel_summary.setStyleSheet(
-            "font-size: 9px; font-weight: 600; color: #0369A1; background: #E0F2FE; "
-            "border: 1px solid #BAE6FD; border-radius: 9px; padding: 3px 7px;")
         summary_row.addWidget(sum_lbl)
         summary_row.addSpacing(4)
         summary_row.addWidget(self._sel_summary)

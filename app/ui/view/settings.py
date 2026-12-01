@@ -631,13 +631,10 @@ class ModelVariantPanel(QWidget):
                 heading_layout.addLayout(model_text, 1)
 
                 model_check = CheckBox()
-                model_check.setStyleSheet("background: transparent;")
                 model_check.setCheckedColor(QColor(99, 102, 241), QColor(99, 102, 241))
                 model_check.setChecked(is_selected)
                 model_check.setEnabled(bool(model_dirs))
-                model_check.setToolTip(
-                    self.tr("模型目录: ") + ("、".join(model_dirs) if model_dirs else self.tr("暂未配置"))
-                )
+                model_check.setToolTip(self.tr("模型目录: ") + ("、".join(model_dirs) if model_dirs else self.tr("暂未配置")))
                 model_check.toggled.connect(self._on_model_toggled)
                 self._model_checks[media_type][model_name] = model_check
                 heading_layout.addWidget(model_check, 0, Qt.AlignTop)
@@ -649,9 +646,7 @@ class ModelVariantPanel(QWidget):
                 size_label = QLabel(estimate_size(model_dirs, self.get_variant()), model_row)
                 size_label.setAlignment(Qt.AlignCenter)
                 size_label.setMinimumWidth(78)
-                size_label.setStyleSheet(
-                    "color: #475569; background: #f1f5f9; border: none; border-radius: 7px; padding: 5px 8px;"
-                )
+                size_label.setStyleSheet("color: #475569; background: #f1f5f9; border: none; border-radius: 7px; padding: 5px 8px;")
                 setFont(size_label, 10, QFont.DemiBold)
                 footer_layout.addWidget(size_label, 0, Qt.AlignVCenter)
 
@@ -665,9 +660,7 @@ class ModelVariantPanel(QWidget):
                 download_button = QPushButton(self.tr("下载"), model_row)
                 download_button.setCursor(Qt.PointingHandCursor)
                 download_button.setMinimumWidth(74)
-                download_button.clicked.connect(
-                    lambda _=False, m=media_type, name=model_name: self.modelDownloadRequested.emit(m, name)
-                )
+                download_button.clicked.connect(lambda _=False, m=media_type, name=model_name: self.modelDownloadRequested.emit(m, name))
                 download_button.setEnabled(bool(model_dirs))
                 download_button.setStyleSheet(self._model_download_btn_style(enabled=bool(model_dirs)))
                 footer_layout.addWidget(download_button)
