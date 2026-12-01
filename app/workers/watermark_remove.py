@@ -27,6 +27,8 @@ from dataclasses import dataclass, field, asdict
 from app.ui.common.model_capabilities import effective_execution_mode, ModelExecutionMode
 
 
+DEFAULT_SKIP_DETECTION_PROMPT = "Remove all logo, watermark, subtitle, printed text."
+
 
 @dataclass
 class _IOParams:
@@ -79,6 +81,8 @@ class _ModelParams:
     # restoration 模型参数
     restoration_watermark_type: str = "general"
     restoration_prompt: str = ""
+    # 免检测模式下的端到端修复提示词
+    skip_detection_prompt: str = DEFAULT_SKIP_DETECTION_PROMPT
     video_watermark_ai_detect_frame_range: list = field(default_factory=lambda: [1, 2**31 - 1])
     enable_high_res_title: bool = False
     # 是否跳过水印检测，直接由端到端模型理解并重绘水印
@@ -219,6 +223,7 @@ class WatermarkRemoveWork(BaseWorker):
                     params=RestorationConfig(
                         refine_type=p.model.model_name,
                         restoration_prompt=p.model.restoration_prompt,
+                        skip_detection_prompt=(p.model.skip_detection_prompt if p.model.skip_watermark_detection else None),
                         restoration_watermark_type=p.model.restoration_watermark_type,
                     ),
                     runtime=runtime_cfg,
@@ -273,6 +278,7 @@ class WatermarkRemoveWork(BaseWorker):
                     params=RestorationConfig(
                         refine_type=p.model.model_name,
                         restoration_prompt=p.model.restoration_prompt,
+                        skip_detection_prompt=p.model.skip_detection_prompt if p.model.skip_watermark_detection else None,
                         restoration_watermark_type=p.model.restoration_watermark_type,
                         video_watermark_ai_detect_frame_range=p.model.video_watermark_ai_detect_frame_range
                     ),

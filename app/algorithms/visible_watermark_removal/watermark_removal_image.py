@@ -131,6 +131,7 @@ class WatermarkInpaint():
             object_remove_onnx_dir="",
             precision_edit_onnx_dir="",
             restoration_prompt="",
+            skip_detection_prompt: str | None = None,
             restoration_watermark_type="general",
             model_type="lama",
             dilate_num=2,
@@ -148,6 +149,7 @@ class WatermarkInpaint():
         self.object_remove_onnx_dir = object_remove_onnx_dir
         self.precision_edit_onnx_dir = precision_edit_onnx_dir
         self.restoration_prompt = restoration_prompt
+        self.skip_detection_prompt = skip_detection_prompt
         self.restoration_watermark_type = restoration_watermark_type
 
     def _save_watermark_removed_image(self, image, output_path):
@@ -160,7 +162,7 @@ class WatermarkInpaint():
             model_dir=self.precision_edit_onnx_dir,
         )
         result = precision_edit_inpaint.infer(
-            prompt="xxxxxxx",
+            prompt=self.skip_detection_prompt if self.skip_detection_prompt is not None else "xxxxxxx",
             reference_paths=[image_path],
         )
         return result
@@ -171,11 +173,17 @@ class WatermarkInpaint():
             model_dir=self.general_edit_onnx_dir,
             dilate_num=self.dilate_num
         )
+        if self.skip_detection_prompt is None:
+            prompt = ""
+            task_type = "watermark_remove"
+        else:
+            prompt = self.skip_detection_prompt
+            task_type = "general_edit"
         result = general_edit_inpaint.infer(
-            prompt="",
+            prompt=prompt,
             reference_paths=[image_path],
             mask=self.mask,
-            task_type="watermark_remove"
+            task_type=task_type
         )
         return result
 
@@ -490,6 +498,7 @@ class ImageWatermarkRemove():
             general_edit_onnx_dir=config.restoration.general_edit_onnx_dir,
             precision_edit_onnx_dir=config.restoration.precision_edit_onnx_dir,
             restoration_prompt=params.restoration_prompt,
+            skip_detection_prompt=params.skip_detection_prompt,
             restoration_watermark_type=params.restoration_watermark_type,
             model_type=params.refine_type,
         )

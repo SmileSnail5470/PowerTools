@@ -19,7 +19,7 @@ from app.ui.widgets.file_selector_widget import FileSelectorWidget
 from app.ui.widgets.directory_selector_widget import DirectorySelectorWidget
 from app.ui.widgets.custom_card_group_widget import StyleCard
 from app.ui.widgets.toggle_switch_widget import ToggleSwitch
-from app.ui.widgets.image_preview_widget import SyncImageViewer, ImageNavigationWidget
+from app.ui.widgets.image_preview_widget import SyncImageViewer, ImageNavigationWidget, ScrollBar
 from app.ui.widgets.video_preview_widget import SyncVideoViewer
 from app.ui.widgets.status_bar_widget import StatusInfoWidget
 from app.ui.widgets.task_info_messagebox_widget import TaskInfoMessageBox
@@ -393,6 +393,9 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
 
         self.image_params_widget = self._build_mask_dilate_params(mask_owner="image")
         image_outer_layout.addWidget(self.image_params_widget)
+        self.skip_detection_prompt_widget = self._build_skip_detection_prompt_params()
+        self.image_params_widget.layout().addWidget(self.skip_detection_prompt_widget)
+        self.skip_detection_prompt_widget.hide()
         self.image_high_res_params_widget = self._build_high_res_quality_params()
         self.image_params_widget.layout().addWidget(self.image_high_res_params_widget)
         self.image_skipped_notice = self._build_skipped_notice()
@@ -624,6 +627,64 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         mask_layout.addLayout(row)
         mask_layout.addWidget(slider)
         layout.addWidget(mask_group)
+        return container
+
+    def _build_skip_detection_prompt_params(self) -> QWidget:
+        container = QWidget()
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
+
+        heading_row = QHBoxLayout()
+        heading_row.setContentsMargins(0, 0, 0, 0)
+        heading_row.setSpacing(4)
+        prompt_label = QLabel(self.tr("提示词"))
+        setFont(prompt_label, 13, QFont.DemiBold)
+        prompt_label.setStyleSheet("color: #2c3e50; background: transparent;")
+        heading_row.addWidget(prompt_label, 1)
+
+        clear_button = QPushButton(self.tr("清空"), container)
+        clear_button.setCursor(Qt.PointingHandCursor)
+        clear_button.setStyleSheet("""
+            QPushButton {
+                color: #64748b;
+                background: transparent;
+                border: none;
+                border-radius: 6px;
+                padding: 0px 4px;
+            }
+            QPushButton:hover {
+                color: #e11d48;
+                background: #fff1f2;
+            }
+        """)
+        heading_row.addWidget(clear_button, 0, Qt.AlignCenter)
+        layout.addLayout(heading_row)
+
+        prompt_edit = QTextEdit(container)
+        prompt_edit.setPlainText(watermark_remove_params.get_param("model.skip_detection_prompt"))
+        prompt_edit.setMinimumHeight(42)
+        prompt_edit.setMaximumHeight(62)
+        prompt_edit.setVerticalScrollBar(ScrollBar(Qt.Vertical, prompt_edit))
+        prompt_edit.setHorizontalScrollBar(ScrollBar(Qt.Horizontal, prompt_edit))
+        prompt_edit.setPlaceholderText(self.tr("描述需要移除的内容"))
+        prompt_edit.setStyleSheet("""
+            QTextEdit {
+                border: 1px solid #e0e0e0;
+                border-radius: 8px;
+                padding: 6px;
+                background-color: #fafafa;
+                color: #1a1a1a;
+            }
+            QTextEdit:focus {
+                border: 1px solid #667eea;
+                background-color: #ffffff;
+            }
+        """)
+        setFont(prompt_edit, 12)
+        prompt_edit.textChanged.connect(lambda: watermark_remove_params.set_param("model.skip_detection_prompt", prompt_edit.toPlainText()))
+        clear_button.clicked.connect(prompt_edit.clear)
+        layout.addWidget(prompt_edit)
         return container
 
     def _build_skipped_notice(self) -> QFrame:
@@ -1137,6 +1198,7 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
     def set_skip_detection_mode(self, checked: bool):
         self.skip_detection_mode = bool(checked)
         watermark_remove_params.set_param("model.skip_watermark_detection", bool(checked))
+        self.skip_detection_prompt_widget.setVisible(bool(checked))
         if checked:
             self.skip_mode_badge.setText(self.tr("已开启 · 免检测"))
             self.skip_mode_badge.setStyleSheet("color: #ffffff; background: #2563eb; border-radius: 5px; padding: 2px 6px;")
