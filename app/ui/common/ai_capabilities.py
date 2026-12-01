@@ -21,6 +21,7 @@ MODEL_DIR_SIZES = {
         "image_edit/sr_edit": 3339,
         "image_restoration/general_restoration": 6802,
         "image_edit/object_remove": 3625,
+        "image_edit/precision_edit": 24576,
     },
     "gpu": {
         "blind_watermark_addition": 1027,
@@ -35,6 +36,7 @@ MODEL_DIR_SIZES = {
         "image_edit/sr_edit": 2528,
         "image_restoration/general_restoration": 6640,
         "image_edit/object_remove": 3625,
+        "image_edit/precision_edit": 24576,
     },
 }
 
@@ -56,10 +58,14 @@ AI_CAPABILITIES = (
         "description": "智能检测并去除图片、视频中的可见水印、台标与字幕",
         "cfg_attr": "localWatermarkRemoveEnabled",
         "media": {
-            MEDIA_IMAGE: ["visible_watermark_removal", "object_segmentation", "image_edit/general_edit", "image_restoration/general_restoration", "image_edit/object_remove"],
+            MEDIA_IMAGE: [
+                "visible_watermark_removal", "object_segmentation", "image_edit/general_edit", "image_restoration/general_restoration", 
+                "image_edit/object_remove", "image_edit/precision_edit",
+            ],
             MEDIA_VIDEO: [
                 "visible_watermark_removal", "object_segmentation", "image_edit/general_edit", "image_restoration/general_restoration", 
                 "video_inpainting/ppt", "tracker", "video_engine", "image_edit/object_remove", "video_inpainting/video_object_removal",
+                "image_edit/precision_edit",
             ],
         },
     },
@@ -89,8 +95,8 @@ AI_CAPABILITIES = (
         "description": "提示词驱动的智能图像编辑、局部重绘与内容替换",
         "cfg_attr": "localImageEditEnabled",
         "media": {
-            MEDIA_IMAGE: ["image_edit/general_edit"],
-            MEDIA_VIDEO: ["image_edit/general_edit"],
+            MEDIA_IMAGE: ["image_edit/general_edit", "image_edit/precision_edit"],
+            MEDIA_VIDEO: ["image_edit/general_edit", "image_edit/precision_edit"],
         },
     },
     {

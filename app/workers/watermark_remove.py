@@ -150,6 +150,7 @@ class WatermarkRemoveWork(BaseWorker):
         onnx_model_dir = os.path.join(self.deps_path, _resolve_hardware_variant(), "visible_watermark_removal")
         segment_model_dir = os.path.join(self.deps_path, _resolve_hardware_variant(), "object_segmentation")
         general_edit_dir = os.path.join(self.deps_path, _resolve_hardware_variant(), "image_edit", "general_edit")
+        precision_edit_dir = os.path.join(self.deps_path, _resolve_hardware_variant(), "image_edit", "precision_edit")
         image_restoration_dir = os.path.join(self.deps_path, _resolve_hardware_variant(), "image_restoration", "general_restoration")
         object_remove_dir = os.path.join(self.deps_path, _resolve_hardware_variant(), "image_edit", "object_remove")
         if p._feature_name_ is not None:
@@ -171,6 +172,7 @@ class WatermarkRemoveWork(BaseWorker):
             grig_onnx_path=os.path.join(onnx_model_dir, "grig_inpaint.encmodel"),
             general_edit_onnx_dir=general_edit_dir,
             object_remove_onnx_dir=object_remove_dir,
+            precision_edit_onnx_dir=precision_edit_dir,
         )
         detect = p.detect
         tracking_data = detect.video_watermark_tracking_data
@@ -212,6 +214,7 @@ class WatermarkRemoveWork(BaseWorker):
                     restoration=RestorationModelPaths(
                         image_restoration_onnx_dir=image_restoration_dir,
                         general_edit_onnx_dir=general_edit_dir,
+                        precision_edit_onnx_dir=precision_edit_dir,
                     ),
                     params=RestorationConfig(
                         refine_type=p.model.model_name,
@@ -265,6 +268,7 @@ class WatermarkRemoveWork(BaseWorker):
                     restoration=RestorationModelPaths(
                         image_restoration_onnx_dir=image_restoration_dir,
                         general_edit_onnx_dir=general_edit_dir,
+                        precision_edit_onnx_dir=precision_edit_dir,
                     ),
                     params=RestorationConfig(
                         refine_type=p.model.model_name,

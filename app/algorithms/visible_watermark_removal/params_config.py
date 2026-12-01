@@ -12,7 +12,8 @@ class InpaintModelPaths:
     emdf_onnx_path: str
     grig_onnx_path: str
     general_edit_onnx_dir: str
-    object_remove_onnx_dir: str = ""
+    object_remove_onnx_dir: str = "",
+    precision_edit_onnx_dir: str = "",
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,7 +35,8 @@ class VideoExtraModelPaths:
 @dataclass(frozen=True, slots=True)
 class RestorationModelPaths:
     image_restoration_onnx_dir: str
-    general_edit_onnx_dir: str = ""
+    general_edit_onnx_dir: str = "",
+    precision_edit_onnx_dir: str = "",
 
 @dataclass(frozen=True, slots=True)
 class VideoEngineModelPaths:

@@ -129,6 +129,7 @@ class WatermarkInpaint():
             general_edit_onnx_dir="",
             image_restoration_onnx_dir="",
             object_remove_onnx_dir="",
+            precision_edit_onnx_dir="",
             restoration_prompt="",
             restoration_watermark_type="general",
             model_type="lama",
@@ -145,12 +146,24 @@ class WatermarkInpaint():
         self.general_edit_onnx_dir = general_edit_onnx_dir
         self.image_restoration_onnx_dir = image_restoration_onnx_dir
         self.object_remove_onnx_dir = object_remove_onnx_dir
+        self.precision_edit_onnx_dir = precision_edit_onnx_dir
         self.restoration_prompt = restoration_prompt
         self.restoration_watermark_type = restoration_watermark_type
 
     def _save_watermark_removed_image(self, image, output_path):
         image = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
         cv2.imwrite(output_path, image)
+
+    def _process_image_with_precision_edit(self, image_path):
+        precision_edit_inpaint = create_edit_inference(
+            "precision_edit",
+            model_dir=self.precision_edit_onnx_dir,
+        )
+        result = precision_edit_inpaint.infer(
+            prompt="xxxxxxx",
+            reference_paths=[image_path],
+        )
+        return result
 
     def _process_image_with_general_edit(self, image_path):
         general_edit_inpaint = create_edit_inference(
@@ -289,6 +302,8 @@ class WatermarkInpaint():
             img = self._process_image_with_image_restoration(image_path=image_path)
         elif self.model_type == "object_removal":
             img = self._process_image_with_object_removal(image_path=image_path)
+        elif self.model_type == "precision_edit":
+            img = self._process_image_with_precision_edit(image_path=image_path)
         else:
             raise Exception(f"not support {self.model_type}")
         
@@ -447,6 +462,7 @@ class ImageWatermarkRemove():
             grig_onnx_path=inp.grig_onnx_path,
             general_edit_onnx_dir=inp.general_edit_onnx_dir,
             object_remove_onnx_dir=inp.object_remove_onnx_dir,
+            precision_edit_onnx_dir=inp.precision_edit_onnx_dir,
             model_type=msk.refine_type,
             dilate_num=msk.dilate_num,
         )
@@ -472,6 +488,7 @@ class ImageWatermarkRemove():
         inpaint_kwargs = dict(
             image_restoration_onnx_dir=config.restoration.image_restoration_onnx_dir,
             general_edit_onnx_dir=config.restoration.general_edit_onnx_dir,
+            precision_edit_onnx_dir=config.restoration.precision_edit_onnx_dir,
             restoration_prompt=params.restoration_prompt,
             restoration_watermark_type=params.restoration_watermark_type,
             model_type=params.refine_type,
