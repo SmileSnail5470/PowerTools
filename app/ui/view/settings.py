@@ -14,7 +14,7 @@ from urllib.parse import unquote, urlparse
 from packaging.version import InvalidVersion, Version
 from PySide6.QtCore import Qt, Signal, Slot, QRunnable, QObject, QPropertyAnimation, QEasingCurve, QThreadPool, QUrl
 from PySide6.QtWidgets import(
-    QHBoxLayout, QWidget, QVBoxLayout, QLabel, QFrame, QLineEdit, QPushButton, QFileDialog,
+    QHBoxLayout, QGridLayout, QWidget, QVBoxLayout, QLabel, QFrame, QLineEdit, QPushButton, QFileDialog,
     QSizePolicy, QDialog, QProgressBar, QTextEdit, QButtonGroup
 )
 from PySide6.QtGui import QFont, QPainter, QPen, QColor, QDesktopServices
@@ -31,7 +31,7 @@ from app.ui.widgets.toggle_switch_widget import ToggleSwitch
 from app.ui.library.qframelesswindow.titlebar import CloseButton
 from app.ui.common.config import cfg, Language
 from app.ui.common.ai_capabilities import (
-    AI_CAPABILITIES, MEDIA_TYPES, MEDIA_LABELS, capability_dirs, default_media_types, estimate_size
+    AI_CAPABILITIES, MEDIA_TYPES, MEDIA_LABELS, capability_dirs, default_media_types, estimate_size, model_presentation
 )
 from app.controllers.task_manager import InternalTaskManager
 from app.ui.common.utils import global_backend_info_cache
@@ -468,6 +468,7 @@ class UpdateReminderBadge(QWidget):
 class ModelVariantPanel(QWidget):
     variantChanged = Signal(str)
     updateRequested = Signal()
+    modelDownloadRequested = Signal(str, str)
     modelStatusChanged = Signal(bool)
 
     def __init__(self, capability: dict, parent=None):
@@ -477,6 +478,11 @@ class ModelVariantPanel(QWidget):
         self._expanded = False
         self._panel_height = 0
         self._media_checks: dict = {}
+        self._model_checks: dict = {}
+        self._model_rows: dict = {}
+        self._media_model_widgets: dict = {}
+        self._media_model_layouts: dict = {}
+        self._media_model_columns: dict = {}
         self._syncing = True
 
         main_layout = QVBoxLayout(self)
@@ -523,50 +529,169 @@ class ModelVariantPanel(QWidget):
         seg_layout.addWidget(self.cpu_btn)
         seg_layout.addWidget(self.gpu_btn)
         hw_row.addWidget(seg_container)
-        hw_row.addStretch()
-        panel_layout.addLayout(hw_row)
-
-        # Row 2: mirror acceleration toggle
-        mirror_row = QHBoxLayout()
-        mirror_row.setSpacing(12)
         mirror_label = QLabel(self.tr("国内加速:"))
         setFont(mirror_label, 13, QFont.DemiBold)
         mirror_label.setStyleSheet("color: #1a1a1a; border: none;")
-        mirror_row.addWidget(mirror_label)
-
+        hw_row.addWidget(mirror_label)
         self.mirror_switch = ToggleSwitch()
         self.mirror_switch.setActive(self._load_mirror_preference())
         self.mirror_switch.toggled.connect(self._on_mirror_toggled)
-        mirror_row.addWidget(self.mirror_switch)
-
+        hw_row.addWidget(self.mirror_switch)
         mirror_tip = QLabel(self.tr("开启需关闭本地 VPN、关闭需打开本地 VPN"))
         mirror_tip.setStyleSheet("color: #9ca3af; border: none;")
         setFont(mirror_tip, 11)
-        mirror_row.addWidget(mirror_tip)
-        mirror_row.addStretch()
-        panel_layout.addLayout(mirror_row)
+        hw_row.addWidget(mirror_tip)
+        hw_row.addStretch()
+        panel_layout.addLayout(hw_row)
 
-        # Row 3: 图片 / 视频模型选择（默认全部勾选）
-        media_row = QHBoxLayout()
-        media_row.setSpacing(12)
+        # Media selection and responsive, individually downloadable model cards.
+        media_layout = QVBoxLayout()
+        media_layout.setSpacing(8)
         media_label = QLabel(self.tr("模型类型:"))
         setFont(media_label, 13, QFont.DemiBold)
         media_label.setStyleSheet("color: #1a1a1a; border: none;")
-        media_row.addWidget(media_label)
+        media_layout.addWidget(media_label)
         saved_media = self._load_media_preference()
+        saved_models = self._load_model_preference()
         for media_type in MEDIA_TYPES:
+            model_definitions = self.capability.get("media", {}).get(media_type, {})
+            has_available_models = any(model_dirs for model_dirs in model_definitions.values())
+            media_container = QWidget(self.panel)
+            media_container_layout = QVBoxLayout(media_container)
+            media_container_layout.setContentsMargins(0, 0, 0, 0)
+            media_container_layout.setSpacing(6)
+
+            media_header = QHBoxLayout()
+            media_header.setSpacing(8)
             check = CheckBox(self.tr(MEDIA_LABELS[media_type]))
             check.setCheckedColor(QColor(99, 102, 241), QColor(99, 102, 241))
             setFont(check, 13)
-            check.setChecked(bool(saved_media.get(media_type, True)))
-            dirs = self.capability.get("media", {}).get(media_type, [])
-            check.setToolTip(self.tr("模型目录: ") + ("、".join(dirs) if dirs else self.tr("暂未配置")))
-            check.setEnabled(bool(dirs))
+            check.setChecked(bool(saved_media.get(media_type, True)) and has_available_models)
+            check.setToolTip(self.tr("选择后可展开该类型下的模型"))
+            check.setEnabled(has_available_models)
             check.toggled.connect(lambda flag, m=media_type: self._on_media_toggled(m, flag))
             self._media_checks[media_type] = check
-            media_row.addWidget(check)
-        media_row.addStretch()
-        panel_layout.addLayout(media_row)
+            media_header.addWidget(check)
+
+            model_list = QWidget(media_container)
+            model_list_layout = QGridLayout(model_list)
+            model_list_layout.setContentsMargins(22, 0, 0, 0)
+            model_list_layout.setHorizontalSpacing(10)
+            model_list_layout.setVerticalSpacing(10)
+            self._media_model_layouts[media_type] = model_list_layout
+            self._model_checks[media_type] = {}
+            self._model_rows[media_type] = {}
+            for model_name, model_dirs in model_definitions.items():
+                presentation = model_presentation(self.config_key, model_name)
+                model_row = QFrame(model_list)
+                model_row.setObjectName("modelOptionCard")
+                is_selected = bool(model_dirs) and model_name in saved_models.get(media_type, list(model_definitions))
+                model_row.setProperty("selected", is_selected)
+                model_row.setStyleSheet("""
+                    QFrame#modelOptionCard {
+                        background: #ffffff;
+                        border: 1px solid #e2e8f0;
+                        border-radius: 12px;
+                    }
+                    QFrame#modelOptionCard:hover {
+                        background: #f8fafc;
+                        border-color: #cbd5e1;
+                    }
+                    QFrame#modelOptionCard[selected="true"] {
+                        background: #f5f7ff;
+                        border: 1px solid #a5b4fc;
+                    }
+                """)
+                card_layout = QVBoxLayout(model_row)
+                card_layout.setContentsMargins(12, 12, 12, 12)
+                card_layout.setSpacing(10)
+
+                heading_layout = QHBoxLayout()
+                heading_layout.setSpacing(9)
+
+                icon_label = QLabel(presentation.get("icon", "🧩"), model_row)
+                icon_label.setFixedSize(36, 36)
+                icon_label.setAlignment(Qt.AlignCenter)
+                icon_label.setStyleSheet(
+                    f"background: {presentation.get('color', '#e5e7eb')}; border-radius: 10px; font-size: 18px;"
+                )
+                heading_layout.addWidget(icon_label, 0, Qt.AlignTop)
+
+                model_text = QVBoxLayout()
+                model_text.setSpacing(3)
+                title_label = QLabel(self.tr(presentation.get("title", model_name)), model_row)
+                setFont(title_label, 13, QFont.DemiBold)
+                title_label.setStyleSheet("color: #1f2937; background: transparent; border: none;")
+                description_label = QLabel(self.tr(presentation.get("description", "")), model_row)
+                description_label.setWordWrap(True)
+                description_label.setStyleSheet("color: #6b7280; background: transparent; border: none;")
+                setFont(description_label, 10)
+                model_text.addWidget(title_label)
+                model_text.addWidget(description_label)
+                heading_layout.addLayout(model_text, 1)
+
+                model_check = CheckBox()
+                model_check.setStyleSheet("background: transparent;")
+                model_check.setCheckedColor(QColor(99, 102, 241), QColor(99, 102, 241))
+                model_check.setChecked(is_selected)
+                model_check.setEnabled(bool(model_dirs))
+                model_check.setToolTip(
+                    self.tr("模型目录: ") + ("、".join(model_dirs) if model_dirs else self.tr("暂未配置"))
+                )
+                model_check.toggled.connect(self._on_model_toggled)
+                self._model_checks[media_type][model_name] = model_check
+                heading_layout.addWidget(model_check, 0, Qt.AlignTop)
+                card_layout.addLayout(heading_layout)
+
+                footer_layout = QHBoxLayout()
+                footer_layout.setSpacing(8)
+
+                size_label = QLabel(estimate_size(model_dirs, self.get_variant()), model_row)
+                size_label.setAlignment(Qt.AlignCenter)
+                size_label.setMinimumWidth(78)
+                size_label.setStyleSheet(
+                    "color: #475569; background: #f1f5f9; border: none; border-radius: 7px; padding: 5px 8px;"
+                )
+                setFont(size_label, 10, QFont.DemiBold)
+                footer_layout.addWidget(size_label, 0, Qt.AlignVCenter)
+
+                status_label = QLabel(model_row)
+                status_label.setMinimumWidth(52)
+                status_label.setAlignment(Qt.AlignCenter)
+                status_label.setStyleSheet("border: none; color: #9ca3af; background: transparent;")
+                footer_layout.addWidget(status_label, 0, Qt.AlignVCenter)
+                footer_layout.addStretch(1)
+
+                download_button = QPushButton(self.tr("下载"), model_row)
+                download_button.setCursor(Qt.PointingHandCursor)
+                download_button.setMinimumWidth(74)
+                download_button.clicked.connect(
+                    lambda _=False, m=media_type, name=model_name: self.modelDownloadRequested.emit(m, name)
+                )
+                download_button.setEnabled(bool(model_dirs))
+                download_button.setStyleSheet(self._model_download_btn_style(enabled=bool(model_dirs)))
+                footer_layout.addWidget(download_button)
+                card_layout.addLayout(footer_layout)
+
+                self._model_rows[media_type][model_name] = {
+                    "card": model_row,
+                    "check": model_check,
+                    "dirs": list(model_dirs),
+                    "size": size_label,
+                    "status": status_label,
+                    "download": download_button,
+                }
+            self._reflow_model_cards(media_type)
+
+            model_list.setVisible(check.isChecked())
+            self._media_model_widgets[media_type] = model_list
+            media_container_layout.addLayout(media_header)
+            media_container_layout.addWidget(model_list)
+            media_layout.addWidget(media_container)
+            check.toggled.connect(
+                lambda flag, widget=model_list: self._on_media_list_visibility_changed(widget, flag)
+            )
+        panel_layout.addLayout(media_layout)
 
         # Row 4: model status, estimated size, update button
         info_row = QHBoxLayout()
@@ -611,8 +736,21 @@ class ModelVariantPanel(QWidget):
         selected = [m for m in MEDIA_TYPES if self._media_checks[m].isChecked()]
         return selected or [m for m in MEDIA_TYPES if self._media_checks[m].isEnabled()]
 
+    def selected_model_names(self) -> dict:
+        return {
+            media_type: [
+                model_name for model_name, check in checks.items()
+                if check.isChecked() and check.isEnabled()
+            ]
+            for media_type, checks in self._model_checks.items()
+        }
+
     def model_dirs(self) -> list:
-        return capability_dirs(self.config_key, self.selected_media_types())
+        return capability_dirs(
+            self.config_key,
+            self.selected_media_types(),
+            self.selected_model_names(),
+        )
 
     def missing_dirs(self) -> list:
         return missing_model_dirs(cfg.get(cfg.localAIModelDeps), self.get_variant(), self.model_dirs())
@@ -621,7 +759,83 @@ class ModelVariantPanel(QWidget):
         self._check_model_status()
         self._update_size_label(self.get_variant())
         self._update_update_btn()
+        self._refresh_model_rows()
         self.modelStatusChanged.emit(self.has_update())
+
+    def _refresh_model_rows(self):
+        deps_path = cfg.get(cfg.localAIModelDeps)
+        variant = self.get_variant()
+        for models in self._model_rows.values():
+            for row in models.values():
+                dirs = row["dirs"]
+                missing = missing_model_dirs(deps_path, variant, dirs)
+                row["size"].setText(estimate_size(dirs, variant))
+                if not dirs:
+                    status_text, status_color = self.tr("未配置"), "#9ca3af"
+                elif not missing:
+                    status_text, status_color = self.tr("已安装"), "#16a34a"
+                elif len(missing) < len(dirs):
+                    status_text, status_color = self.tr("部分缺失"), "#d97706"
+                else:
+                    status_text, status_color = self.tr("未下载"), "#9ca3af"
+                row["status"].setText(status_text)
+                row["status"].setStyleSheet(
+                    f"border: none; color: {status_color}; background: transparent;"
+                )
+                button = row["download"]
+                button.setEnabled(bool(dirs) and bool(missing))
+                button.setText(self.tr("下载") if missing else self.tr("已安装"))
+                button.setCursor(Qt.PointingHandCursor if missing and dirs else Qt.ArrowCursor)
+                button.setStyleSheet(self._model_download_btn_style(enabled=bool(dirs) and bool(missing)))
+
+    def _on_media_list_visibility_changed(self, widget: QWidget, visible: bool):
+        if self._syncing:
+            return
+        widget.setVisible(visible)
+        self._sync_expanded_height()
+
+    def _on_model_toggled(self):
+        if self._syncing:
+            return
+        for models in self._model_rows.values():
+            for row in models.values():
+                card = row["card"]
+                card.setProperty("selected", row["check"].isChecked())
+                card.style().unpolish(card)
+                card.style().polish(card)
+        self._save_model_preference()
+        self.refresh()
+        self._sync_expanded_height()
+
+    def _reflow_model_cards(self, media_type: str):
+        layout = self._media_model_layouts.get(media_type)
+        if layout is None:
+            return
+        columns = 4 if self.width() >= 1080 else 3 if self.width() >= 760 else 2
+        if self._media_model_columns.get(media_type) == columns:
+            return
+        for models in self._model_rows[media_type].values():
+            layout.removeWidget(models["card"])
+        for column in range(4):
+            layout.setColumnStretch(column, 1 if column < columns else 0)
+        for index, row in enumerate(self._model_rows[media_type].values()):
+            layout.addWidget(row["card"], index // columns, index % columns)
+        self._media_model_columns[media_type] = columns
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        for media_type in self._media_model_layouts:
+            self._reflow_model_cards(media_type)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        for media_type in self._media_model_layouts:
+            self._reflow_model_cards(media_type)
+
+    def _sync_expanded_height(self):
+        if self._expanded:
+            self._panel_height = max(self.panel.sizeHint().height(), 180)
+            self.panel.setMaximumHeight(self._panel_height)
 
     def has_update(self) -> bool:
         return bool(self.model_dirs()) and bool(self.missing_dirs())
@@ -669,6 +883,37 @@ class ModelVariantPanel(QWidget):
                 border: none; border-radius: 8px; }
             QPushButton:hover { background: #4338ca; }
             QPushButton:pressed { background: #4338ca; padding: 7px 16px; margin-top: 1px; }
+        """
+
+    @staticmethod
+    def _model_download_btn_style(enabled: bool) -> str:
+        if not enabled:
+            return """
+                QPushButton {
+                    padding: 6px 12px;
+                    background: #f1f5f9;
+                    color: #94a3b8;
+                    border: none;
+                    border-radius: 7px;
+                }
+            """
+        return """
+            QPushButton {
+                padding: 6px 12px;
+                background: #eef2ff;
+                color: #4f46e5;
+                border: 1px solid #e0e7ff;
+                border-radius: 7px;
+            }
+            QPushButton:hover {
+                background: #4f46e5;
+                color: #ffffff;
+                border-color: #4f46e5;
+            }
+            QPushButton:pressed {
+                background: #4338ca;
+                color: #ffffff;
+            }
         """
 
     def _seg_active_style(self):
@@ -747,6 +992,35 @@ class ModelVariantPanel(QWidget):
         cfg.additionalParams.value = params
         cfg.save_config()
 
+    def _load_model_preference(self) -> dict:
+        defaults = {
+            media_type: list(self.capability.get("media", {}).get(media_type, {}).keys())
+            for media_type in MEDIA_TYPES
+        }
+        try:
+            saved = cfg.get(cfg.additionalParams).get("ModelSelections", {}).get(self.config_key, {})
+        except Exception:
+            saved = {}
+        if not isinstance(saved, dict):
+            return defaults
+        selections = {}
+        for media_type in MEDIA_TYPES:
+            selected = saved.get(media_type)
+            if isinstance(selected, list):
+                allowed = set(defaults[media_type])
+                selections[media_type] = [name for name in selected if name in allowed]
+            else:
+                selections[media_type] = defaults[media_type]
+        return selections
+
+    def _save_model_preference(self):
+        params = cfg.get(cfg.additionalParams)
+        selections = params.get("ModelSelections", {})
+        selections[self.config_key] = self.selected_model_names()
+        params["ModelSelections"] = selections
+        cfg.additionalParams.value = params
+        cfg.save_config()
+
     def _on_media_toggled(self, media_type: str, flag: bool):
         if self._syncing:
             return
@@ -768,6 +1042,7 @@ class ModelVariantPanel(QWidget):
             return
         self._save_media_preference()
         self.refresh()
+        self._sync_expanded_height()
 
     def _load_mirror_preference(self) -> bool:
         try:
@@ -1757,6 +2032,17 @@ class Settings(QWidget):
             lambda switch=switch, badge=badge, capability=capability, panel=panel:
             self._on_update_requested(switch=switch, badge=badge, capability=capability, panel=panel)
         )
+        panel.modelDownloadRequested.connect(
+            lambda media_type, model_name, switch=switch, badge=badge, capability=capability, panel=panel:
+            self._on_model_download_requested(
+                switch=switch,
+                badge=badge,
+                capability=capability,
+                panel=panel,
+                media_type=media_type,
+                model_name=model_name,
+            )
+        )
         panel.modelStatusChanged.connect(
             lambda available, switch=switch, reminder=update_reminder:
             reminder.set_available(available and switch.isActive())
@@ -1925,6 +2211,32 @@ class Settings(QWidget):
             disable_on_failure=False
         )
 
+    def _on_model_download_requested(
+        self,
+        switch: ToggleSwitch,
+        badge: StatusBadge,
+        capability: dict,
+        panel: ModelVariantPanel,
+        media_type: str,
+        model_name: str,
+    ):
+        model_dirs = capability.get("media", {}).get(media_type, {}).get(model_name, [])
+        if not model_dirs:
+            panel.refresh()
+            return
+        title = model_presentation(capability["key"], model_name).get("title", model_name)
+        self._start_model_init(
+            switch=switch,
+            badge=badge,
+            capability=capability,
+            panel=panel,
+            busy_text=self.tr("模型下载中…"),
+            dialog_title=self.tr("正在下载模型..."),
+            disable_on_failure=False,
+            model_dirs=model_dirs,
+            model_title=title,
+        )
+
     def _start_model_init(
             self,
             switch: ToggleSwitch,
@@ -1933,15 +2245,17 @@ class Settings(QWidget):
             panel: ModelVariantPanel,
             busy_text: str,
             dialog_title: str,
-            disable_on_failure: bool
+            disable_on_failure: bool,
+            model_dirs: list = None,
+            model_title: str = ""
         ):
-        model_dirs = panel.model_dirs()
+        model_dirs = list(panel.model_dirs() if model_dirs is None else model_dirs)
         if not model_dirs:
             switch.setActive(False)
-            self._save_badge_status(badge=badge, text=self.tr("未配置模型"), color="#ef4444")
+            self._save_badge_status(badge=badge, text=self.tr("未选择模型"), color="#ef4444")
             MessageBox(
                 title=self.tr("提醒"),
-                content=self.tr("该能力尚未配置可下载的模型目录，请升级软件版本"),
+                content=self.tr("请至少勾选一个包含模型目录的模型"),
                 parent=self.window()
             ).exec()
             return
@@ -1957,7 +2271,7 @@ class Settings(QWidget):
             variant=variant,
             use_mirror=panel.use_mirror(),
             model_dirs=model_dirs,
-            title=capability["title"],
+            title=model_title or capability["title"],
             parent=progress_dialog
         )
         worker.signals.progress.connect(progress_dialog.append_log)
@@ -2016,8 +2330,11 @@ class Settings(QWidget):
             if not cfg.get(getattr(cfg, capability["cfg_attr"])):
                 continue
             panel = self.ai_capability_panels.get(capability["key"])
-            media_types = panel.selected_media_types() if panel else None
-            lost = missing_model_dirs(deps_path, variant, capability_dirs(capability["key"], media_types))
+            lost = missing_model_dirs(
+                deps_path,
+                variant,
+                panel.model_dirs() if panel else capability_dirs(capability["key"]),
+            )
             if lost:
                 missing.append(f"{capability['title']} ({'、'.join(lost)})")
         if missing:
