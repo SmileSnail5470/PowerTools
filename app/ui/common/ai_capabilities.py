@@ -63,9 +63,8 @@ AI_CAPABILITIES = (
                 "image_edit/object_remove", "image_edit/precision_edit",
             ],
             MEDIA_VIDEO: [
-                "visible_watermark_removal", "object_segmentation", "image_edit/general_edit", "image_restoration/general_restoration", 
-                "video_inpainting/ppt", "tracker", "video_engine", "image_edit/object_remove", "video_inpainting/video_object_removal",
-                "image_edit/precision_edit",
+                "visible_watermark_removal", "object_segmentation",  "video_inpainting/ppt", "tracker", "video_engine", "image_edit/object_remove", 
+                "video_inpainting/video_object_removal",
             ],
         },
     },
@@ -76,7 +75,7 @@ AI_CAPABILITIES = (
         "cfg_attr": "localTextExtractEnabled",
         "media": {
             MEDIA_IMAGE: ["ocr"],
-            MEDIA_VIDEO: ["ocr"],
+            MEDIA_VIDEO: [],
         },
     },
     {
@@ -96,7 +95,7 @@ AI_CAPABILITIES = (
         "cfg_attr": "localImageEditEnabled",
         "media": {
             MEDIA_IMAGE: ["image_edit/general_edit", "image_edit/precision_edit"],
-            MEDIA_VIDEO: ["image_edit/general_edit", "image_edit/precision_edit"],
+            MEDIA_VIDEO: [],
         },
     },
     {
@@ -106,7 +105,7 @@ AI_CAPABILITIES = (
         "cfg_attr": "localImageRestorationEnabled",
         "media": {
             MEDIA_IMAGE: ["image_restoration/general_restoration", "image_edit/sr_edit"],
-            MEDIA_VIDEO: ["image_restoration/general_restoration", "image_edit/sr_edit", "video_engine"],
+            MEDIA_VIDEO: [],
         },
     },
 )
