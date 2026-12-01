@@ -612,9 +612,7 @@ class ModelVariantPanel(QWidget):
                 icon_label = QLabel(presentation.get("icon", "🧩"), model_row)
                 icon_label.setFixedSize(36, 36)
                 icon_label.setAlignment(Qt.AlignCenter)
-                icon_label.setStyleSheet(
-                    f"background: {presentation.get('color', '#e5e7eb')}; border-radius: 10px; font-size: 18px;"
-                )
+                icon_label.setStyleSheet(f"background: {presentation.get('color', '#e5e7eb')}; border-radius: 10px; font-size: 18px;")
                 heading_layout.addWidget(icon_label, 0, Qt.AlignTop)
 
                 model_text = QVBoxLayout()
@@ -631,6 +629,7 @@ class ModelVariantPanel(QWidget):
                 heading_layout.addLayout(model_text, 1)
 
                 model_check = CheckBox()
+                model_check.setStyleSheet(model_check.styleSheet() + "\nCheckBox { background: transparent; }")
                 model_check.setCheckedColor(QColor(99, 102, 241), QColor(99, 102, 241))
                 model_check.setChecked(is_selected)
                 model_check.setEnabled(bool(model_dirs))
@@ -726,8 +725,7 @@ class ModelVariantPanel(QWidget):
         self.refresh()
 
     def selected_media_types(self) -> list:
-        selected = [m for m in MEDIA_TYPES if self._media_checks[m].isChecked()]
-        return selected or [m for m in MEDIA_TYPES if self._media_checks[m].isEnabled()]
+        return [m for m in MEDIA_TYPES if self._media_checks[m].isChecked()]
 
     def selected_model_names(self) -> dict:
         return {
@@ -1016,22 +1014,6 @@ class ModelVariantPanel(QWidget):
 
     def _on_media_toggled(self, media_type: str, flag: bool):
         if self._syncing:
-            return
-        if not flag and not any(check.isChecked() for check in self._media_checks.values()):
-            # 至少保留一种模型类型
-            self._syncing = True
-            self._media_checks[media_type].setChecked(True)
-            self._syncing = False
-            TeachingTip.create(
-                target=self._media_checks[media_type],
-                icon=InfoBarIcon.WARNING,
-                title=self.tr("提醒"),
-                content=self.tr("请至少选择一种模型类型"),
-                isClosable=True,
-                tailPosition=TeachingTipTailPosition.BOTTOM,
-                duration=2000,
-                parent=self
-            )
             return
         self._save_media_preference()
         self.refresh()

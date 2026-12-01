@@ -124,8 +124,8 @@ AI_CAPABILITIES = (
         "cfg_attr": "localImageEditEnabled",
         "media": {
             MEDIA_IMAGE: {
-                "general_edit": ["image_edit/general_edit"],
                 "precision_edit": ["image_edit/precision_edit"],
+                "general_edit": ["image_edit/general_edit"],
             },
             MEDIA_VIDEO: {},
         },
