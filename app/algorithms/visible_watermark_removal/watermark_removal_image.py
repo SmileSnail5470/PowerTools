@@ -159,7 +159,8 @@ class WatermarkInpaint():
             dilate_num=self.dilate_num
         )
         result = general_edit_inpaint.infer(
-            input_path=image_path, 
+            prompt="",
+            reference_paths=[image_path],
             mask=self.mask,
             task_type="watermark_remove"
         )
@@ -470,6 +471,7 @@ class ImageWatermarkRemove():
 
         inpaint_kwargs = dict(
             image_restoration_onnx_dir=config.restoration.image_restoration_onnx_dir,
+            general_edit_onnx_dir=config.restoration.general_edit_onnx_dir,
             restoration_prompt=params.restoration_prompt,
             restoration_watermark_type=params.restoration_watermark_type,
             model_type=params.refine_type,

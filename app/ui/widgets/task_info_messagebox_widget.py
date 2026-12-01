@@ -11,6 +11,7 @@ from app.workers.ocr_work import OCRUIParams
 from app.workers.image_restoration_work import ImageRestorationUIParams
 from app.workers.image_edit_work import ImageEditUIParams
 from app.workers.blind_watermark_remove_work import BlindWatermarkRemoveUIParams
+from app.ui.common.model_capabilities import effective_execution_mode, ModelExecutionMode
 
 
 class TaskInfoMessageBox(MessageBoxBase):
@@ -86,8 +87,15 @@ class TaskInfoMessageBox(MessageBoxBase):
             "stable_video_remove": "稳固擦除"
         }
         layout.addWidget(self._section_input(p.io.input_path))
-        params = [(self.tr("水印检测方式"), value_map.get(p.detect.watermark_detect_type, p.detect.watermark_detect_type))]
-        if p.detect.watermark_detect_type == "manual_detect":
+
+        execution_mode = effective_execution_mode(p.model.model_name, skip_detection=p.model.skip_watermark_detection)
+        end_to_end = execution_mode == ModelExecutionMode.END_TO_END
+        params = [(self.tr("免水印检测模式"), self.tr("开启") if p.model.skip_watermark_detection else self.tr("关闭"))]
+        if not end_to_end:
+            params.append((self.tr("水印检测方式"), value_map.get(p.detect.watermark_detect_type, p.detect.watermark_detect_type)))
+        if end_to_end:
+            pass
+        elif p.detect.watermark_detect_type == "manual_detect":
             if p.detect.manual_watermark_mask_path:
                 params.append((self.tr("手工 Mask"), p.detect.manual_watermark_mask_path))
         else:
@@ -133,7 +141,8 @@ class TaskInfoMessageBox(MessageBoxBase):
                 params.append((self.tr("自定义提示词"), p.model.restoration_prompt))
         elif p.model.model_name in ["general_edit", "object_removal"]:
             params.append((self.tr("高质量修复"), str(p.model.enable_high_res_title)))
-            params.append((self.tr("Mask 扩张系数"),   str(p.model.mask_dilate)))
+            if execution_mode == ModelExecutionMode.DETECT_AND_REPAIR:
+                params.append((self.tr("Mask 扩张系数"), str(p.model.mask_dilate)))
         elif p.model.model_name in ["stable_video_remove"]:
             params.append((self.tr("非水印区域保留原画质"), str(p.model.paste_back)))
             params.append((self.tr("低内存模式"),   str(p.model.low_memory)))

@@ -34,6 +34,7 @@ class VideoExtraModelPaths:
 @dataclass(frozen=True, slots=True)
 class RestorationModelPaths:
     image_restoration_onnx_dir: str
+    general_edit_onnx_dir: str = ""
 
 @dataclass(frozen=True, slots=True)
 class VideoEngineModelPaths:

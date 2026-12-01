@@ -37,6 +37,7 @@ from app.workers.watermark_remove import WatermarkRemoveWork, WatermarkRemoveUIP
 from app.utils.image_io import open_video_capture
 
 from app.license.globals import feature_gate
+from app.ui.common.model_capabilities import ModelExecutionMode, effective_execution_mode, get_model_capabilities
 
 
 watermark_remove_params = LayeredTaskParams(params=WatermarkRemoveUIParams())
@@ -181,6 +182,7 @@ class WatermarkTypeCardItem(QFrame):
 
 class WatermarkRemoveStyleCard(HeaderCardWidget):
     model_name = Signal(str)
+    skip_detection_mode_changed = Signal(bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -189,7 +191,7 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
 
         main_layout = QVBoxLayout()
         main_layout.setContentsMargins(0, 0, 0, 0)
-        main_layout.setSpacing(0)
+        main_layout.setSpacing(8)
         self.viewLayout.setContentsMargins(10, 10, 10, 10)
         self.viewLayout.addLayout(main_layout)
 
@@ -238,6 +240,59 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         tab_layout.addWidget(self.tab_document)
         tab_layout.addWidget(self.tab_video)
         main_layout.addWidget(tab_widget)
+
+        self.skip_detection_mode = False
+        self.skip_detection_card = QFrame()
+        self.skip_detection_card.setObjectName("skipDetectionCard")
+        self.skip_detection_card.setStyleSheet("""
+            QFrame#skipDetectionCard {
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #eff6ff, stop:0.55 #eef2ff, stop:1 #ffffff);
+                border: 1px solid #dbeafe;
+                border-radius: 9px;
+            }
+        """)
+        skip_card_layout = QHBoxLayout(self.skip_detection_card)
+        skip_card_layout.setContentsMargins(12, 10, 12, 10)
+        skip_card_layout.setSpacing(10)
+
+        icon_label = QLabel("✦")
+        icon_label.setFixedSize(28, 28)
+        icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        setFont(icon_label, 14, QFont.Bold)
+        icon_label.setStyleSheet("color: #2563eb; background: #dbeafe; border-radius: 7px;")
+
+        text_widget = QWidget()
+        text_widget.setStyleSheet("background: transparent;")
+        text_layout = QVBoxLayout(text_widget)
+        text_layout.setContentsMargins(0, 0, 0, 0)
+        text_layout.setSpacing(2)
+        title_row = QHBoxLayout()
+        title_row.setContentsMargins(0, 0, 0, 0)
+        title_row.setSpacing(6)
+        title_label = QLabel(self.tr("免水印检测模式"))
+        setFont(title_label, 13, QFont.DemiBold)
+        title_label.setStyleSheet("color: #0f172a; background: transparent;")
+        self.skip_mode_badge = QLabel(self.tr("需先检测"))
+        setFont(self.skip_mode_badge, 10, QFont.DemiBold)
+        self.skip_mode_badge.setStyleSheet("color: #475569; background: #e2e8f0; border-radius: 5px; padding: 2px 6px;")
+        title_row.addWidget(title_label)
+        title_row.addWidget(self.skip_mode_badge)
+        title_row.addStretch(1)
+        self.skip_mode_desc = QLabel(self.tr("关闭时显示常规模型，需配合下方水印检测使用"))
+        self.skip_mode_desc.setWordWrap(True)
+        setFont(self.skip_mode_desc, 10)
+        self.skip_mode_desc.setStyleSheet("color: #64748b; background: transparent;")
+        text_layout.addLayout(title_row)
+        text_layout.addWidget(self.skip_mode_desc)
+
+        self.skip_detection_switch = ToggleSwitch(parent=self.skip_detection_card, on_color="#2563eb")
+        self.skip_detection_switch.setFixedSize(44, 24)
+        self.skip_detection_switch.toggled.connect(self.set_skip_detection_mode)
+
+        skip_card_layout.addWidget(icon_label)
+        skip_card_layout.addWidget(text_widget, 1)
+        skip_card_layout.addWidget(self.skip_detection_switch)
+        main_layout.addWidget(self.skip_detection_card)
 
         self.stacked_widget = QStackedWidget()
         main_layout.addWidget(self.stacked_widget)
@@ -331,10 +386,12 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         image_model_card_layout.addWidget(self.image_more_button)
         image_outer_layout.addWidget(image_model_card)
 
-        self.image_params_widget = self._build_mask_dilate_params()
+        self.image_params_widget = self._build_mask_dilate_params(mask_owner="image")
         image_outer_layout.addWidget(self.image_params_widget)
         self.image_high_res_params_widget = self._build_high_res_quality_params()
         self.image_params_widget.layout().addWidget(self.image_high_res_params_widget)
+        self.image_skipped_notice = self._build_skipped_notice()
+        image_outer_layout.addWidget(self.image_skipped_notice)
 
         self.stacked_widget.addWidget(self.image_container)
 
@@ -418,7 +475,7 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         video_model_card_layout.addWidget(video_cards_widget)
         video_outer_layout.addWidget(video_model_card)
 
-        self.video_mask_params_widget = self._build_mask_dilate_params()
+        self.video_mask_params_widget = self._build_mask_dilate_params(mask_owner="video")
         video_outer_layout.addWidget(self.video_mask_params_widget)
         self.video_speed_params_widget = self._build_video_speed_params()
         self.video_speed_params_widget.hide()
@@ -440,6 +497,7 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         self.model_name.connect(self._update_video_params_visibility)
         self.model_name.connect(self._update_high_res_params_visibility)
         self.select_first_interactive()
+        self.set_skip_detection_mode(False)
         global_event_bus.watermarkRemove_InputFileUpdate.connect(lambda file_path: self.update_default_models(file_path=file_path))
         global_event_bus.License_update.connect(self.select_first_interactive)
         global_event_bus.watermarkRemove_TaskFinishedByModel.connect(self.update_model_card_info)
@@ -489,7 +547,7 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         h_layout.addWidget(line, 1)
         return header
 
-    def _build_mask_dilate_params(self) -> QWidget:
+    def _build_mask_dilate_params(self, mask_owner: str = "image") -> QWidget:
         container = QFrame()
         container.setObjectName("paramsCard")
         container.setStyleSheet("""
@@ -503,6 +561,13 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         layout.setContentsMargins(12, 10, 12, 12)
         layout.setSpacing(10)
         layout.addWidget(self._build_params_section_header())
+
+        mask_group = QWidget(container)
+        mask_group.setStyleSheet("background: transparent;")
+        mask_layout = QVBoxLayout(mask_group)
+        mask_layout.setContentsMargins(0, 0, 0, 0)
+        mask_layout.setSpacing(6)
+        setattr(self, f"{mask_owner}_mask_dilation_widget", mask_group)
 
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
@@ -521,7 +586,6 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         row.addWidget(name_label)
         row.addWidget(hint_label, 1)
         row.addWidget(value_label)
-        layout.addLayout(row)
 
         slider = _NoWheelSlider(Qt.Orientation.Horizontal)
         slider.setMinimum(0)
@@ -552,8 +616,37 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         slider.valueChanged.connect(lambda v: value_label.setText(str(v)))
         bind_widget_to_param(slider, "valueChanged", watermark_remove_params, "model.mask_dilate", transform=None)
         slider.valueChanged.emit(2)
-        layout.addWidget(slider)
+        mask_layout.addLayout(row)
+        mask_layout.addWidget(slider)
+        layout.addWidget(mask_group)
         return container
+
+    def _build_skipped_notice(self) -> QFrame:
+        notice = QFrame()
+        notice.setObjectName("skippedNotice")
+        notice.setStyleSheet("""
+            QFrame#skippedNotice {
+                background: #eff6ff;
+                border: 1px dashed #bfdbfe;
+                border-radius: 9px;
+            }
+        """)
+        layout = QVBoxLayout(notice)
+        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setSpacing(2)
+        title = QLabel(self.tr("✓  已跳过「水印检测」步骤"))
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        setFont(title, 11, QFont.DemiBold)
+        title.setStyleSheet("color: #1d4ed8; background: transparent;")
+        description = QLabel(self.tr("当前所选模型支持端到端全图理解，将自动定位并重绘水印区域"))
+        description.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        description.setWordWrap(True)
+        setFont(description, 10)
+        description.setStyleSheet("color: #64748b; background: transparent;")
+        layout.addWidget(title)
+        layout.addWidget(description)
+        notice.hide()
+        return notice
 
     def _build_high_res_quality_params(self) -> QWidget:
         container = QWidget()
@@ -1036,6 +1129,52 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         for card in self.image_cards[self.image_model_visible_count:]:
             card.setVisible(visible)
 
+    def set_skip_detection_mode(self, checked: bool):
+        self.skip_detection_mode = bool(checked)
+        watermark_remove_params.set_param("model.skip_watermark_detection", bool(checked))
+        if checked:
+            self.skip_mode_badge.setText(self.tr("已开启 · 免检测"))
+            self.skip_mode_badge.setStyleSheet("color: #ffffff; background: #2563eb; border-radius: 5px; padding: 2px 6px;")
+            self.skip_mode_desc.setText(self.tr("选用端到端重绘模型，无需预先检测水印位置"))
+            self.image_skipped_notice.show()
+            supported_cards = [card for card in self.image_cards if get_model_capabilities(card.get_name()).supports_end_to_end]
+            for card in self.image_cards:
+                card.setVisible(card in supported_cards)
+            self.image_more_button.hide()
+            self.image_models_expanded = False
+            self.image_mask_dilation_widget.setVisible(False)
+            selected_card = next((card for card in supported_cards if card.is_selected), None)
+            selected_card = selected_card or (supported_cards[0] if supported_cards else None)
+            if selected_card:
+                for card in self.image_cards:
+                    card.set_selected(card is selected_card)
+                self.model_name.emit(selected_card.get_name())
+        else:
+            self.skip_mode_badge.setText(self.tr("需先检测"))
+            self.skip_mode_badge.setStyleSheet("color: #475569; background: #e2e8f0; border-radius: 5px; padding: 2px 6px;")
+            self.skip_mode_desc.setText(self.tr("关闭时显示常规消除模型，需配合下方水印检测使用"))
+            self.image_skipped_notice.hide()
+            for card in self.image_cards:
+                card.setVisible(
+                    card in self.image_cards[:self.image_model_visible_count]
+                    and get_model_capabilities(card.get_name()).supports_detection_repair
+                )
+            self.image_more_button.show()
+            self._set_extra_image_models_visible(False)
+            self.image_mask_dilation_widget.setVisible(True)
+            selected_card = next((card for card in self.image_cards if card.is_selected), None)
+            selected_card = selected_card or next(
+                (card for card in self.image_cards[:self.image_model_visible_count] if card.is_interactive()), None
+            )
+            if selected_card:
+                for card in self.image_cards:
+                    card.set_selected(card is selected_card)
+                self.model_name.emit(selected_card.get_name())
+        self.skip_detection_mode_changed.emit(bool(checked))
+        self.image_cards_widget.layout().invalidate()
+        self.image_cards_widget.layout().activate()
+        self._animate_to_content_height()
+
     def toggle_image_models(self):
         self.image_models_expanded = not self.image_models_expanded
         is_expanded = self.image_models_expanded
@@ -1062,6 +1201,8 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
     def on_tab_changed(self, index, checked):
         if not checked:
             return
+        self.skip_detection_card.setVisible(index == 0)
+        self.image_skipped_notice.setVisible(index == 0 and self.skip_detection_mode)
         self.stacked_widget.setCurrentIndex(index)
         target_pool = self._card_pool(index)
         if target_pool:
@@ -1318,14 +1459,13 @@ class ControlPanelWidget(ScrollArea):
         self._on_param_changed("model.model_name", watermark_remove_params.get_param("model.model_name"))
         
     def _on_param_changed(self, key, value):
-        if key != "model.model_name":
+        if key not in ("model.model_name", "model.skip_watermark_detection"):
             return
-        if value == "image_restoration":
-            for card in self.output_mask_cards:
-                card.hide()
-        else:
-            for card in self.output_mask_cards:
-                card.setVisible(True)
+        model_name = watermark_remove_params.get_param("model.model_name")
+        skip_detection = watermark_remove_params.get_param("model.skip_watermark_detection")
+        execution_mode = effective_execution_mode(model_name, skip_detection=skip_detection)
+        for card in self.output_mask_cards:
+            card.setVisible(execution_mode == ModelExecutionMode.DETECT_AND_REPAIR)
 
 
 
@@ -1391,10 +1531,10 @@ class PreviewWidget(QWidget):
         watermark_remove_params.param_changed.connect(self._on_param_changed)
                 
     def _on_param_changed(self, key, value):
-        need_mask_preview = True
-        if key == "model.model_name":
-            if value in ["image_restoration"]:
-                need_mask_preview = False
+        model_name = watermark_remove_params.get_param("model.model_name")
+        skip_detection = watermark_remove_params.get_param("model.skip_watermark_detection")
+        execution_mode = effective_execution_mode(model_name, skip_detection=skip_detection)
+        need_mask_preview = execution_mode == ModelExecutionMode.DETECT_AND_REPAIR
         if key == "detect.video_watermark_ai_detect_strategy":
             if value != "tracking":
                 need_mask_preview = False
