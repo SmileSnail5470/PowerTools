@@ -1,6 +1,5 @@
 import os
 import tempfile
-import tempfile
 import cv2
 import numpy as np
 from app.algorithms.visible_watermark_removal.modules.sr_segment import SLBRSegment
@@ -161,9 +160,19 @@ class WatermarkInpaint():
             "precision_edit",
             model_dir=self.precision_edit_onnx_dir,
         )
+        tmp_mask_path = None
+        if self.mask is not None:
+            mask = np.asarray(self.mask)
+            if mask.ndim != 2:
+                raise ValueError(f"Precision edit mask must be a 2D array, got shape {mask.shape}")
+            mask = ((mask > 0) * 255).astype(np.uint8)
+            with tempfile.TemporaryDirectory(prefix="precision_edit_mask_") as temp_dir:
+                tmp_mask_path = os.path.join(temp_dir, "mask.png")
+                if not cv2.imwrite(tmp_mask_path, mask):
+                    raise OSError(f"Cannot write temporary mask: {tmp_mask_path}")
         result = precision_edit_inpaint.infer(
             prompt=self.skip_detection_prompt if self.skip_detection_prompt is not None else "xxxxxxx",
-            reference_paths=[image_path],
+            reference_paths=[image_path] if tmp_mask_path is None else [image_path, tmp_mask_path],
         )
         return result
 

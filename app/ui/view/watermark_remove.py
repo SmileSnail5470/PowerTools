@@ -761,7 +761,7 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
             sender.setActive(False)
 
     def _update_high_res_params_visibility(self, model_name: str) -> None:
-        self.image_high_res_params_widget.setVisible(model_name in ["general_edit", "object_removal"])
+        self.image_high_res_params_widget.setVisible(model_name in ["object_removal"])
         if self.stacked_widget.currentIndex() == 0:
             self._animate_to_content_height()
 
