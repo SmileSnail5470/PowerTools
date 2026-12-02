@@ -170,8 +170,12 @@ class WatermarkInpaint():
                 tmp_mask_path = os.path.join(temp_dir, "mask.png")
                 if not cv2.imwrite(tmp_mask_path, mask):
                     raise OSError(f"Cannot write temporary mask: {tmp_mask_path}")
+            default_prompt = "Remove the watermark located within the white mask region of <image2> from <image1>, " \
+            "including any associated shadows or reflections. " \
+            "Reconstruct and inpaint the masked region seamlessly to match the surrounding background material and lighting, " \
+            "leaving all unmasked areas completely untouched."
         result = precision_edit_inpaint.infer(
-            prompt=self.skip_detection_prompt if self.skip_detection_prompt is not None else "xxxxxxx",
+            prompt=self.skip_detection_prompt if self.skip_detection_prompt is not None else default_prompt,
             reference_paths=[image_path] if tmp_mask_path is None else [image_path, tmp_mask_path],
         )
         return result
