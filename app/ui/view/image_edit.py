@@ -1334,6 +1334,8 @@ class HeaderWidget(QWidget):
         if error_msg:
             MessageBox(title=self.tr("提醒"), content=error_msg, parent=self.window()).exec()
             return
+        if "_edited." in image_edit_params.get_param("io.output_path"):
+            image_edit_params.set_param("io.output_path", os.path.dirname(image_edit_params.get_param("io.output_path")))
         w = TaskInfoMessageBox(image_edit_params, "image-edit", self.window())
         if not w.exec():
             return
