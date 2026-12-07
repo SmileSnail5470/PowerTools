@@ -236,8 +236,8 @@ class TaskInfoMessageBox(MessageBoxBase):
     def _build_image_edit(self, layout: QVBoxLayout):
         p: ImageEditUIParams = self._p
         model_map = {"precision_edit": "精细编辑", "general_edit": "通用编辑"}
-        for reference_path in p.task.reference_paths:
-            layout.addWidget(self._section_input(reference_path))
+        if p.task.reference_paths:
+            layout.addWidget(self._section_inputs(p.task.reference_paths))
         params = [
             (self.tr("编辑模型"),  model_map.get(p.model.model_name, p.model.model_name)),
             (self.tr("提示词"),    p.task.prompt),
@@ -281,6 +281,29 @@ class TaskInfoMessageBox(MessageBoxBase):
     def _section_input(self, path: str) -> QFrame:
         sec = self._make_section(self.tr("📁 输入文件路径"))
         sec.layout().addWidget(self._path_label(path))
+        return sec
+
+    def _section_inputs(self, paths: list[str]) -> QFrame:
+        sec = self._make_section(self.tr("📁 输入文件路径"))
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setStyleSheet("""
+            QScrollArea {
+                background-color: transparent;
+                border: none;
+            }
+        """)
+        content = QFrame()
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(8)
+        for path in paths:
+            content_layout.addWidget(self._path_label(path))
+        content_layout.addStretch()
+        scroll.setWidget(content)
+        if len(paths) > 1:
+            scroll.setFixedHeight(120)
+        sec.layout().addWidget(scroll)
         return sec
 
     def _section_output(self, path: str, fmt: str = "") -> QFrame:
