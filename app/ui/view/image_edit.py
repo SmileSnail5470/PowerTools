@@ -9,7 +9,7 @@ from typing import Optional
 from PySide6.QtCore import Qt, QPoint, QRect, Signal, Property, QPropertyAnimation, QEasingCurve, QTimer, QVariantAnimation, QFile, QIODevice, QDir
 from PySide6.QtWidgets import (
     QVBoxLayout, QWidget, QLabel, QHBoxLayout, QStackedWidget, QStackedLayout, QLineEdit, QFileDialog, QButtonGroup, QPushButton, 
-    QFrame, QGridLayout, QScrollArea, QMessageBox, QGraphicsDropShadowEffect, QSizePolicy
+    QFrame, QGridLayout, QScrollArea, QMessageBox, QGraphicsDropShadowEffect, QSizePolicy, QDialog
 )
 from PySide6.QtGui import QFont, QColor, QAction, QPixmap, QImage, QPainter, QPen, QPainterPath
 from app.ui.library.qfluentwidgets import (
@@ -1285,6 +1285,166 @@ class PreviewWidget(QWidget):
         )
 
 
+class _ResourceWarningIcon(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedSize(40, 40)
+        self.setStyleSheet("background-color: #fef3c7; border-radius: 10px;")
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(QPen(QColor("#d97706"), 2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        painter.setBrush(Qt.NoBrush)
+        triangle = QPainterPath()
+        triangle.moveTo(20, 8)
+        triangle.lineTo(31, 29)
+        triangle.lineTo(9, 29)
+        triangle.closeSubpath()
+        painter.drawPath(triangle)
+        painter.drawLine(20, 15, 20, 22)
+        painter.drawPoint(20, 26)
+
+
+class _ResourceWarningDialog(QDialog):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(self.tr("资源占用提醒"))
+        self.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
+        self.setWindowModality(Qt.WindowModal)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        if parent is not None:
+            self.setGeometry(QRect(parent.mapToGlobal(QPoint(0, 0)), parent.size()))
+
+        overlay = QWidget(self)
+        overlay.setObjectName("resourceWarningOverlay")
+        overlay.setStyleSheet("#resourceWarningOverlay { background-color: rgba(17, 24, 39, 115); }")
+
+        overlay_layout = QVBoxLayout(self)
+        overlay_layout.setContentsMargins(20, 20, 20, 20)
+        overlay_layout.addWidget(overlay)
+
+        overlay_inner_layout = QVBoxLayout(overlay)
+        overlay_inner_layout.setContentsMargins(0, 0, 0, 0)
+        overlay_inner_layout.addStretch(1)
+
+        available_width = parent.width() - 40 if parent is not None else 420
+        card = QFrame(overlay)
+        card.setObjectName("resourceWarningCard")
+        card.setFixedWidth(min(420, max(300, available_width)))
+        card.setStyleSheet("""
+            QFrame#resourceWarningCard {
+                background-color: #ffffff;
+                border: 1px solid rgba(255, 255, 255, 0.8);
+                border-radius: 16px;
+            }
+        """)
+        shadow = QGraphicsDropShadowEffect(card)
+        shadow.setBlurRadius(25)
+        shadow.setOffset(0, 10)
+        shadow.setColor(QColor(0, 0, 0, 38))
+        card.setGraphicsEffect(shadow)
+
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(28, 28, 28, 28)
+        card_layout.setSpacing(0)
+
+        header_layout = QHBoxLayout()
+        header_layout.setContentsMargins(0, 0, 0, 16)
+        header_layout.setSpacing(14)
+        header_layout.addWidget(_ResourceWarningIcon(card))
+        title = QLabel(self.tr("资源占用提醒"), card)
+        title.setStyleSheet("color: #111827; font-size: 18px; font-weight: 600;")
+        header_layout.addWidget(title)
+        header_layout.addStretch(1)
+        card_layout.addLayout(header_layout)
+
+        description = QLabel(self.tr("参考图的数量越多或分辨率越高，所需的<strong>显存与物理内存</strong>消耗越大。"), card,)
+        description.setWordWrap(True)
+        description.setStyleSheet("color: #4b5563; font-size: 14px; line-height: 1.65;")
+        card_layout.addWidget(description)
+        card_layout.addSpacing(14)
+
+        tips_box = QFrame(card)
+        tips_box.setStyleSheet("QFrame { background-color: #f9fafb; border: 1px solid #f3f4f6; border-radius: 10px; }")
+        tips_layout = QVBoxLayout(tips_box)
+        tips_layout.setContentsMargins(16, 12, 16, 12)
+        tips_layout.setSpacing(6)
+
+        tips_title = QLabel(self.tr("优化建议"), tips_box)
+        tips_title.setStyleSheet("color: #6b7280; font-size: 12px; font-weight: 600; letter-spacing: 0.5px;")
+        tips_layout.addWidget(tips_title)
+        for text in (
+            self.tr("预留充足的系统运行内存"),
+            self.tr("减少单次导入的参考图数量"),
+            self.tr("适当降低参考图分辨率"),
+        ):
+            row = QHBoxLayout()
+            row.setContentsMargins(0, 0, 0, 0)
+            row.setSpacing(8)
+            bullet = QLabel("●", tips_box)
+            bullet.setStyleSheet("color: #0d9488; font-size: 8px;")
+            row.addWidget(bullet, 0, Qt.AlignVCenter)
+            suggestion = QLabel(text, tips_box)
+            suggestion.setStyleSheet("color: #4b5563; font-size: 13px;")
+            row.addWidget(suggestion, 1)
+            tips_layout.addLayout(row)
+        card_layout.addWidget(tips_box)
+        card_layout.addSpacing(28)
+
+        footer = QHBoxLayout()
+        footer.setContentsMargins(0, 0, 0, 0)
+        footer.setSpacing(12)
+        cancel_button = QPushButton(self.tr("取消"), card)
+        cancel_button.setStyleSheet("""
+            QPushButton {
+                background-color: #ffffff;
+                color: #4b5563;
+                border: 1px solid #e5e7eb;
+                border-radius: 10px;
+                padding: 10px 20px;
+                font-size: 14px;
+                font-weight: 500;
+            }
+            QPushButton:hover { background-color: #f9fafb; color: #111827; border-color: #d1d5db; }
+            QPushButton:pressed { background-color: #f3f4f6; }
+        """)
+        cancel_button.clicked.connect(self.reject)
+        continue_button = QPushButton(self.tr("确认继续"), card)
+        continue_button.setDefault(True)
+        continue_button.setStyleSheet("""
+            QPushButton {
+                background-color: #0d9488;
+                color: #ffffff;
+                border: 1px solid transparent;
+                border-radius: 10px;
+                padding: 10px 20px;
+                font-size: 14px;
+                font-weight: 500;
+            }
+            QPushButton:hover { background-color: #0f766e; }
+            QPushButton:pressed { background-color: #115e59; }
+        """)
+        continue_button.clicked.connect(self.accept)
+        footer.addWidget(cancel_button, 1)
+        footer.addWidget(continue_button, 1)
+        card_layout.addLayout(footer)
+
+        overlay_inner_layout.addWidget(card, 0, Qt.AlignHCenter)
+        overlay_inner_layout.addStretch(1)
+
+        self.setWindowOpacity(0)
+        self._fade_animation = QPropertyAnimation(self, b"windowOpacity", self)
+        self._fade_animation.setDuration(250)
+        self._fade_animation.setStartValue(0.0)
+        self._fade_animation.setEndValue(1.0)
+        self._fade_animation.setEasingCurve(QEasingCurve.OutCubic)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._fade_animation.start()
+
+
 class HeaderWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent=parent)
@@ -1334,6 +1494,9 @@ class HeaderWidget(QWidget):
         if error_msg:
             MessageBox(title=self.tr("提醒"), content=error_msg, parent=self.window()).exec()
             return
+        if len(image_edit_params.get_param("task.reference_paths") or []) > 1:
+            if _ResourceWarningDialog(self.window()).exec() != QDialog.DialogCode.Accepted:
+                return
         if "_edited." in image_edit_params.get_param("io.output_path"):
             image_edit_params.set_param("io.output_path", os.path.dirname(image_edit_params.get_param("io.output_path")))
         w = TaskInfoMessageBox(image_edit_params, "image-edit", self.window())
