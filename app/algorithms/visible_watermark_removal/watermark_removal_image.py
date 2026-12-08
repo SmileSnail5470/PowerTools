@@ -2,6 +2,7 @@ import os
 import tempfile
 import cv2
 import numpy as np
+from app.ui.common.config import cfg
 from app.algorithms.visible_watermark_removal.modules.sr_segment import SLBRSegment
 from app.algorithms.visible_watermark_removal.modules.pt_segment import PatchWiperSegment
 from app.algorithms.visible_watermark_removal.modules.pt_inpaint import PatchWiperInpaint
@@ -166,10 +167,14 @@ class WatermarkInpaint():
             if mask.ndim != 2:
                 raise ValueError(f"Precision edit mask must be a 2D array, got shape {mask.shape}")
             mask = ((mask > 0) * 255).astype(np.uint8)
-            with tempfile.TemporaryDirectory(prefix="precision_edit_mask_") as temp_dir:
-                tmp_mask_path = os.path.join(temp_dir, "mask.png")
-                if not cv2.imwrite(tmp_mask_path, mask):
-                    raise OSError(f"Cannot write temporary mask: {tmp_mask_path}")
+            cache_dir = cfg.get(cfg.cachePath)
+            mask_cache_dir = os.path.join(cache_dir, "tmpdir")
+            os.makedirs(mask_cache_dir, exist_ok=True)
+            mask_fd, tmp_mask_path = tempfile.mkstemp(prefix="precision_edit_mask_", suffix=".png", dir=mask_cache_dir)
+            os.close(mask_fd)
+            if not cv2.imwrite(tmp_mask_path, mask):
+                os.unlink(tmp_mask_path)
+                raise OSError(f"Cannot write temporary mask: {tmp_mask_path}")
             default_prompt = "Remove the watermark located within the white mask region of <image2> from <image1>, " \
             "including any associated shadows or reflections. " \
             "Reconstruct and inpaint the masked region seamlessly to match the surrounding background material and lighting, " \
@@ -178,6 +183,8 @@ class WatermarkInpaint():
             prompt=self.skip_detection_prompt if self.skip_detection_prompt is not None else default_prompt,
             reference_paths=[image_path] if tmp_mask_path is None else [image_path, tmp_mask_path],
         )
+        if tmp_mask_path is not None:
+            os.unlink(tmp_mask_path)
         return result
 
     def _process_image_with_general_edit(self, image_path):
