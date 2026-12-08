@@ -40,6 +40,10 @@ MODEL_DIR_SIZES = {
     },
 }
 
+MODEL_FILE_REQUIREMENTS = {
+    "image_edit/general_edit": ["transformer/model_new.encmodel"],
+}
+
 
 AI_CAPABILITIES = (
     {

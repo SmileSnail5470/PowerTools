@@ -10,6 +10,7 @@ import tarfile
 import zipfile
 import xml.etree.ElementTree as ET
 import requests
+from typing import Optional
 from urllib.parse import unquote, urlparse
 from packaging.version import InvalidVersion, Version
 from PySide6.QtCore import Qt, Signal, Slot, QRunnable, QObject, QPropertyAnimation, QEasingCurve, QThreadPool, QUrl
@@ -18,7 +19,7 @@ from PySide6.QtWidgets import(
     QSizePolicy, QDialog, QProgressBar, QTextEdit, QButtonGroup
 )
 from PySide6.QtGui import QFont, QPainter, QPen, QColor, QDesktopServices
-from huggingface_hub import snapshot_download
+from huggingface_hub import hf_hub_download, snapshot_download
 from tqdm.auto import tqdm
 
 from app.ui.library.qfluentwidgets import(
@@ -31,7 +32,8 @@ from app.ui.widgets.toggle_switch_widget import ToggleSwitch
 from app.ui.library.qframelesswindow.titlebar import CloseButton
 from app.ui.common.config import cfg, Language
 from app.ui.common.ai_capabilities import (
-    AI_CAPABILITIES, MEDIA_TYPES, MEDIA_LABELS, capability_dirs, default_media_types, estimate_size, model_presentation
+    AI_CAPABILITIES, MEDIA_TYPES, MEDIA_LABELS, MODEL_FILE_REQUIREMENTS,
+    capability_dirs, default_media_types, estimate_size, model_presentation
 )
 from app.controllers.task_manager import InternalTaskManager
 from app.ui.common.utils import global_backend_info_cache
@@ -60,6 +62,13 @@ def model_dir_path(deps_path: str, variant: str, model_dir: str) -> str:
     return os.path.join(deps_path, variant, *model_dir.split("/"))
 
 
+def model_file_path_parts(relative_path: str) -> list:
+    parts = relative_path.split("/")
+    if "\\" in relative_path or any(part in ("", ".", "..") for part in parts):
+        raise ValueError(f"Invalid model file path: {relative_path}")
+    return parts
+
+
 def is_model_dir_ready(deps_path: str, variant: str, model_dir: str) -> bool:
     path = model_dir_path(deps_path, variant, model_dir)
     return bool(path) and os.path.isdir(path) and bool(os.listdir(path))
@@ -67,6 +76,20 @@ def is_model_dir_ready(deps_path: str, variant: str, model_dir: str) -> bool:
 
 def missing_model_dirs(deps_path: str, variant: str, model_dirs: list) -> list:
     return [item for item in model_dirs if not is_model_dir_ready(deps_path, variant, item)]
+
+
+def missing_model_files(deps_path: str, variant: str, model_dirs: list) -> list:
+    missing = []
+    repo_variant_dir = HF_VARIANT_DIRS[variant]
+    for model_dir in model_dirs:
+        model_path = model_dir_path(deps_path, variant, model_dir)
+        for relative_path in MODEL_FILE_REQUIREMENTS.get(model_dir, []):
+            local_path = os.path.join(model_path, *model_file_path_parts(relative_path)) if model_path else ""
+            if not local_path or not os.path.isfile(local_path):
+                repo_path = f"{repo_variant_dir}/{model_dir}/{relative_path}"
+                if repo_path not in missing:
+                    missing.append(repo_path)
+    return missing
 
 
 theme_map = {
@@ -164,7 +187,8 @@ class InitWorker(QRunnable):
             task_name: str,
             variant: str = "cpu",
             use_mirror: bool = False,
-            model_dirs: list = None,
+            model_dirs: Optional[list[str]] = None,
+            model_files: Optional[list[str]] = None,
             title: str = "",
             parent: QObject = None
         ):
@@ -173,6 +197,7 @@ class InitWorker(QRunnable):
         self.variant = variant
         self.use_mirror = use_mirror
         self.model_dirs = list(model_dirs or [])
+        self.model_files = list(model_files or [])
         self.title = title or task_name
         self.signals = WorkerSignals(parent=parent)
         self.cancelled = False
@@ -230,6 +255,24 @@ class InitWorker(QRunnable):
             if os.path.exists(path):
                 shutil.rmtree(path, ignore_errors=True)
 
+    def _download_progress_class(self, repo_path: str):
+        signals = self.signals
+
+        class DownloadProgress(tqdm):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                self._report_progress()
+
+            def update(self, n=1):
+                updated = super().update(n)
+                self._report_progress()
+                return updated
+
+            def _report_progress(self):
+                signals.download_progress.emit(repo_path, self.n, self.total or 0, self.unit)
+
+        return DownloadProgress
+
     @log_function_call(logger=logging.getLogger("UI"), level=logging.INFO)
     def _download_module(self, model_dirs: list):
         logger.info(f"start download {self.task_name} ({self.variant}) modules {model_dirs}, mirror={self.use_mirror}.")
@@ -243,20 +286,6 @@ class InitWorker(QRunnable):
                 raise RuntimeError("初始化已被用户取消")
             repo_dir = f"{repo_variant_dir}/{model_dir}"
             self.signals.progress.emit(f"正在下载: {self.title} · {model_dir} ({self.variant})…")
-            signals = self.signals
-
-            class DownloadProgress(tqdm):
-                def __init__(self, *args, **kwargs):
-                    super().__init__(*args, **kwargs)
-                    self._report_progress()
-
-                def update(self, n=1):
-                    updated = super().update(n)
-                    self._report_progress()
-                    return updated
-
-                def _report_progress(self):
-                    signals.download_progress.emit(repo_dir, self.n, self.total or 0, self.unit)
 
             try:
                 snapshot_download(
@@ -264,7 +293,7 @@ class InitWorker(QRunnable):
                     allow_patterns=f"{repo_dir}/**",
                     local_dir=variant_deps_path,
                     endpoint=endpoint,
-                    tqdm_class=DownloadProgress,
+                    tqdm_class=self._download_progress_class(repo_dir),
                 )
                 for variant_dir in HF_VARIANT_DIRS.values():
                     src = os.path.join(variant_deps_path, variant_dir)
@@ -281,13 +310,59 @@ class InitWorker(QRunnable):
             self.signals.progress.emit(f"下载完成: {model_dir}")
         logger.info(f"download {self.task_name} ({self.variant}) modules success.")
 
+    def _download_model_files(self):
+        repo_variant_dir = HF_VARIANT_DIRS[self.variant]
+        endpoint = HF_MIRROR_ENDPOINT if self.use_mirror else None
+        variant_deps_path = os.path.join(self.deps_path, self.variant)
+        os.makedirs(variant_deps_path, exist_ok=True)
+
+        for repo_file in self.model_files:
+            if self.cancelled:
+                raise RuntimeError("初始化已被用户取消")
+            repo_file = "/".join(model_file_path_parts(repo_file))
+            if not repo_file.startswith(f"{repo_variant_dir}/"):
+                raise ValueError(f"Model file does not match the selected variant: {repo_file}")
+            relative_path = repo_file.split("/", 1)[1]
+            local_parts = model_file_path_parts(relative_path)
+            target_path = os.path.join(variant_deps_path, *local_parts)
+            if os.path.isfile(target_path):
+                self.signals.progress.emit(f"本地文件已存在，跳过下载: {relative_path}")
+                continue
+            self.signals.progress.emit(f"正在下载模型文件: {self.title} · {repo_file} ({self.variant})…")
+            try:
+                downloaded_path = hf_hub_download(
+                    repo_id=HF_REPO_ID,
+                    filename=repo_file,
+                    local_dir=variant_deps_path,
+                    endpoint=endpoint,
+                    force_download=True,
+                    tqdm_class=self._download_progress_class(repo_file),
+                )
+                os.makedirs(os.path.dirname(target_path), exist_ok=True)
+                if os.path.abspath(downloaded_path) != os.path.abspath(target_path):
+                    os.replace(downloaded_path, target_path)
+                if not os.path.isfile(target_path):
+                    raise RuntimeError(f"Downloaded model file is missing: {target_path}")
+            except Exception as error:
+                self._clear_download_temp(variant_deps_path)
+                raise RuntimeError(f"Download {repo_file} failed: {error}") from error
+            cache_dir = os.path.join(variant_deps_path, ".cache")
+            if os.path.exists(cache_dir):
+                shutil.rmtree(cache_dir, ignore_errors=True)
+            variant_staging_dir = os.path.join(variant_deps_path, repo_variant_dir)
+            if os.path.isdir(variant_staging_dir):
+                shutil.rmtree(variant_staging_dir, ignore_errors=True)
+            self.signals.progress.emit(f"下载完成: {repo_file}")
+
     def _init_model(self):
         model_dirs = missing_model_dirs(self.deps_path, self.variant, self.model_dirs)
-        if not model_dirs:
+        if model_dirs:
+            self.signals.progress.emit("待下载模型目录: " + ", ".join(model_dirs))
+            self._download_module(model_dirs)
+        elif not self.model_files:
             self.signals.progress.emit("本地模型已就绪，跳过下载")
-            return
-        self.signals.progress.emit("待下载模型目录: " + ", ".join(model_dirs))
-        self._download_module(model_dirs)
+        if self.model_files:
+            self._download_model_files()
 
     def _valid_model(self):
         if not self.model_dirs:
@@ -423,7 +498,7 @@ class UpdateReminderBadge(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setCursor(Qt.PointingHandCursor)
-        self.setToolTip(self.tr("检测到可更新的模型，点击更新"))
+        self.setToolTip(self.tr("检测到可更新的模型或文件，点击查看"))
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(10, 4, 10, 4)
@@ -760,24 +835,30 @@ class ModelVariantPanel(QWidget):
             for row in models.values():
                 dirs = row["dirs"]
                 missing = missing_model_dirs(deps_path, variant, dirs)
+                missing_files = missing_model_files(deps_path, variant, dirs)
                 row["size"].setText(estimate_size(dirs, variant))
                 if not dirs:
                     status_text, status_color = self.tr("未配置"), "#9ca3af"
-                elif not missing:
-                    status_text, status_color = self.tr("已安装"), "#16a34a"
-                elif len(missing) < len(dirs):
+                elif missing and len(missing) < len(dirs):
                     status_text, status_color = self.tr("部分缺失"), "#d97706"
-                else:
+                elif missing:
                     status_text, status_color = self.tr("未下载"), "#9ca3af"
+                elif missing_files:
+                    status_text, status_color = self.tr("模型需更新"), "#d97706"
+                else:
+                    status_text, status_color = self.tr("已安装"), "#16a34a"
                 row["status"].setText(status_text)
-                row["status"].setStyleSheet(
-                    f"border: none; color: {status_color}; background: transparent;"
-                )
+                row["status"].setStyleSheet(f"border: none; color: {status_color}; background: transparent;")
                 button = row["download"]
-                button.setEnabled(bool(dirs) and bool(missing))
-                button.setText(self.tr("下载") if missing else self.tr("已安装"))
-                button.setCursor(Qt.PointingHandCursor if missing and dirs else Qt.ArrowCursor)
-                button.setStyleSheet(self._model_download_btn_style(enabled=bool(dirs) and bool(missing)))
+                can_download = bool(dirs) and (bool(missing) or bool(missing_files))
+                button.setEnabled(can_download)
+                button.setText(self.tr("下载") if missing else self.tr("下载文件") if missing_files else self.tr("已安装"))
+                button.setCursor(Qt.PointingHandCursor if can_download else Qt.ArrowCursor)
+                button.setStyleSheet(self._model_download_btn_style(enabled=can_download))
+                if missing_files:
+                    button.setToolTip(self.tr("待下载模型文件: ") + "、".join(missing_files))
+                else:
+                    button.setToolTip("")
 
     def _on_media_list_visibility_changed(self, widget: QWidget, visible: bool):
         if self._syncing:
@@ -829,7 +910,28 @@ class ModelVariantPanel(QWidget):
             self.panel.setMaximumHeight(self._panel_height)
 
     def has_update(self) -> bool:
-        return bool(self.model_dirs()) and bool(self.missing_dirs())
+        if bool(self.model_dirs()) and bool(self.missing_dirs()):
+            return True
+        return self.has_missing_required_model_files()
+
+    def has_missing_required_model_files(self) -> bool:
+        deps_path = cfg.get(cfg.localAIModelDeps)
+        variant = self.get_variant()
+        return any(
+            missing_model_files(deps_path, variant, row["dirs"])
+            for models in self._model_rows.values()
+            for row in models.values()
+        )
+
+    def missing_required_files_for_model(self, media_type: str, model_name: str) -> list:
+        row = self._model_rows.get(media_type, {}).get(model_name)
+        if row is None:
+            return []
+        return missing_model_files(
+            cfg.get(cfg.localAIModelDeps),
+            self.get_variant(),
+            row["dirs"],
+        )
 
     def _check_model_status(self):
         dirs = self.model_dirs()
@@ -2019,18 +2121,17 @@ class Settings(QWidget):
             )
         )
         panel.modelStatusChanged.connect(
-            lambda available, switch=switch, reminder=update_reminder:
-            reminder.set_available(available and switch.isActive())
+            lambda available, switch=switch, reminder=update_reminder, panel=panel:
+            reminder.set_available((available and switch.isActive()) or panel.has_missing_required_model_files())
         )
         switch.toggled.connect(
             lambda flag, reminder=update_reminder, panel=panel:
-            reminder.set_available(flag and panel.has_update())
+            reminder.set_available((flag and panel.has_update()) or panel.has_missing_required_model_files())
         )
-        # update_reminder.clicked.connect(
-        #     lambda switch=switch, badge=badge, capability=capability, panel=panel:
-        #     self._on_update_requested(switch=switch, badge=badge, capability=capability, panel=panel)
-        # )
         chevron = self._create_chevron_btn(panel)
+        update_reminder.clicked.connect(
+            lambda btn=chevron, panel=panel: self._toggle_chevron(btn, panel)
+        )
         card = CustomCardGroupWidget(
             title=f"{self.tr(capability['title'])}",
             content=self.tr(capability["description"]),
@@ -2043,7 +2144,7 @@ class Settings(QWidget):
         card.vBoxLayout.addWidget(panel)
         card.setSeparatorVisible(True)
         # 初始化可更新提醒的可见性
-        update_reminder.set_available(switch.isActive() and panel.has_update())
+        update_reminder.set_available((switch.isActive() and panel.has_update()) or panel.has_missing_required_model_files())
         return card
     
     def _create_performance_settings(self):
@@ -2200,16 +2301,21 @@ class Settings(QWidget):
             panel.refresh()
             return
         title = model_presentation(capability["key"], model_name).get("title", model_name)
+        missing_files = panel.missing_required_files_for_model(media_type, model_name)
+        missing_dirs = missing_model_dirs(cfg.get(cfg.localAIModelDeps), panel.get_variant(), model_dirs)
+        model_files = missing_files
+        is_single_file_download = bool(model_files) and not missing_dirs
         self._start_model_init(
             switch=switch,
             badge=badge,
             capability=capability,
             panel=panel,
-            busy_text=self.tr("模型下载中…"),
-            dialog_title=self.tr("正在下载模型..."),
+            busy_text=self.tr("模型文件下载中…") if is_single_file_download else self.tr("模型下载中…"),
+            dialog_title=self.tr("正在下载模型文件...") if is_single_file_download else self.tr("正在下载模型..."),
             disable_on_failure=False,
             model_dirs=model_dirs,
             model_title=title,
+            model_files=model_files,
         )
 
     def _start_model_init(
@@ -2221,8 +2327,9 @@ class Settings(QWidget):
             busy_text: str,
             dialog_title: str,
             disable_on_failure: bool,
-            model_dirs: list = None,
-            model_title: str = ""
+            model_dirs: Optional[list[str]] = None,
+            model_title: str = "",
+            model_files: Optional[list[str]] = None,
         ):
         model_dirs = list(panel.model_dirs() if model_dirs is None else model_dirs)
         if not model_dirs:
@@ -2235,6 +2342,8 @@ class Settings(QWidget):
             ).exec()
             return
         variant = panel.get_variant()
+        if model_files is None:
+            model_files = missing_model_files(cfg.get(cfg.localAIModelDeps), variant, model_dirs)
         self._save_badge_status(badge=badge, text=busy_text, color="#60a5fa")
 
         progress_dialog = InitProgressDialog(title=dialog_title, variant=variant, parent=self)
@@ -2246,6 +2355,7 @@ class Settings(QWidget):
             variant=variant,
             use_mirror=panel.use_mirror(),
             model_dirs=model_dirs,
+            model_files=model_files,
             title=model_title or capability["title"],
             parent=progress_dialog
         )
@@ -2253,7 +2363,15 @@ class Settings(QWidget):
         worker.signals.download_progress.connect(progress_dialog.set_download_progress)
         worker.signals.finished.connect(
             lambda ok, msg, switch=switch, badge=badge, progress_dialog=progress_dialog, panel=panel:
-            self._on_init_finished(ok, msg, switch, badge, progress_dialog, panel, disable_on_failure)
+            self._on_init_finished(
+                ok,
+                msg,
+                switch,
+                badge,
+                progress_dialog,
+                panel,
+                disable_on_failure,
+            )
         )
         InternalTaskManager.get_pool().start(worker)
 
@@ -2271,10 +2389,11 @@ class Settings(QWidget):
             badge: StatusBadge, 
             progress_dialog: InitProgressDialog,
             panel: ModelVariantPanel,
-            disable_on_failure: bool = True
+            disable_on_failure: bool = True,
         ):
         if ok:
-            panel.refresh()
+            for model_panel in self.ai_capability_panels.values():
+                model_panel.refresh()
             if switch.isActive():
                 self._save_badge_status(badge=badge, text=self.tr("已启用"), color="#22c55e")
             else:
