@@ -880,21 +880,21 @@ class ResolutionSettingsCard(SettingsSection):
         self._is_image_edit_mode = True
         if selected_ratio in supported_ratios:
             self._selected_ratio = selected_ratio
-            self._custom_ratio_width = 1
-            self._custom_ratio_height = 1
+            self._custom_ratio_width = 1024
+            self._custom_ratio_height = 1024
         else:
             try:
                 custom_width, custom_height = map(int, selected_ratio.split(":"))
             except (AttributeError, TypeError, ValueError):
                 custom_width, custom_height = 0, 0
-            if custom_width > 0 and custom_height > 0:
+            if custom_width >= 256 and custom_height >= 256:
                 self._selected_ratio = self.CUSTOM_RATIO
                 self._custom_ratio_width = custom_width
                 self._custom_ratio_height = custom_height
             else:
                 self._selected_ratio = "1:1"
-                self._custom_ratio_width = 1
-                self._custom_ratio_height = 1
+                self._custom_ratio_width = 1024
+                self._custom_ratio_height = 1024
                 self.params.set_param("task.aspect_ratio", self._selected_ratio)
         colors = _card_colors()
         self.content_layout.setSpacing(12)
@@ -952,7 +952,7 @@ class ResolutionSettingsCard(SettingsSection):
         custom_ratio_layout = QHBoxLayout(self.custom_ratio_inputs)
         custom_ratio_layout.setContentsMargins(0, 0, 0, 0)
         custom_ratio_layout.setSpacing(7)
-        ratio_input_label = QLabel("宽高比", self.custom_ratio_inputs)
+        ratio_input_label = QLabel("分辨率", self.custom_ratio_inputs)
         setFont(ratio_input_label, 11)
         ratio_input_label.setStyleSheet("color: %s;" % colors["secondary"])
         custom_ratio_layout.addWidget(ratio_input_label)
@@ -977,7 +977,7 @@ class ResolutionSettingsCard(SettingsSection):
         self.keep_reference_resolution_label.setVisible(False)
         self.keep_reference_resolution_switch.setVisible(False)
         ratio_section.addWidget(self.custom_ratio_inputs)
-        self.custom_ratio_hint = QLabel("例如 16:9", self.ratio_section)
+        self.custom_ratio_hint = QLabel("宽:高，宽高均需 ≥ 256（例如 1024:1024）", self.ratio_section)
         setFont(self.custom_ratio_hint, 9)
         self.custom_ratio_hint.setStyleSheet("color: %s;" % colors["muted"])
         self.custom_ratio_hint.setVisible(False)
@@ -1109,11 +1109,11 @@ class ResolutionSettingsCard(SettingsSection):
             width = int(self.ratio_width_input.text())
             height = int(self.ratio_height_input.text())
         except ValueError:
-            self.custom_ratio_hint.setText("请输入大于 0 的整数宽高比")
+            self.custom_ratio_hint.setText("请输入宽、高均大于等于 256 的整数分辨率")
             self.custom_ratio_hint.setStyleSheet("color: #e11d48;")
             return
-        if width <= 0 or height <= 0:
-            self.custom_ratio_hint.setText("请输入大于 0 的整数宽高比")
+        if width < 256 or height < 256:
+            self.custom_ratio_hint.setText("请输入宽、高均大于等于 256 的整数分辨率")
             self.custom_ratio_hint.setStyleSheet("color: #e11d48;")
             return
         self._custom_ratio_width = width
@@ -1121,7 +1121,7 @@ class ResolutionSettingsCard(SettingsSection):
         if self._selected_ratio == self.CUSTOM_RATIO:
             self._sync_aspect_ratio_param()
         colors = _card_colors()
-        self.custom_ratio_hint.setText("例如 16:9")
+        self.custom_ratio_hint.setText("宽:高，宽高均需 ≥ 256（例如 1024:1024）")
         self.custom_ratio_hint.setStyleSheet("color: %s;" % colors["muted"])
 
 
