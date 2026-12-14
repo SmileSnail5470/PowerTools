@@ -37,14 +37,19 @@ from app.ui.common.ai_capabilities import (
 )
 from app.controllers.task_manager import InternalTaskManager
 from app.ui.common.utils import global_backend_info_cache
+from app.ui.view.accel_settings import AccelSettingsGroup
 from app.utils.logger import get_log_manager
 from app.utils.logger.decorators import log_exception, log_function_call
 from version import VERSION
 
 
 def detect_gpu_available() -> bool:
-    status, _ = global_backend_info_cache.get()
-    return "GPU" in status
+    try:
+        from app.hal.runtime import get_runtime
+        return get_runtime().model_variant() == "gpu"
+    except Exception:
+        status, _ = global_backend_info_cache.get()
+        return "GPU" in status
 
 
 HF_REPO_ID = "SmailSnail/PowerToolsEnc"
@@ -1042,13 +1047,7 @@ class ModelVariantPanel(QWidget):
         except Exception:
             variant = None
         if variant is None:
-            hw_type = cfg.get(cfg.hardwareOptimizationType)
-            if hw_type == "CPU":
-                variant = "cpu"
-            elif hw_type == "GPU":
-                variant = "gpu"
-            else:
-                variant = "gpu" if detect_gpu_available() else "cpu"
+            variant = "cpu" if cfg.get(cfg.accelBackend) == "cpu" else ("gpu" if detect_gpu_available() else "cpu")
             self._save_preference(variant)
         if variant == "gpu":
             self.gpu_btn.setChecked(True)
@@ -1782,6 +1781,10 @@ class Settings(QWidget):
         local_ai_settings = self._create_local_ai_settings()
         content_layout.addWidget(local_ai_settings)
 
+        self.accel_settings = AccelSettingsGroup(parent=self)
+        self.accel_settings.activeVariantChanged.connect(self._on_hardware_variant_changed)
+        content_layout.addWidget(self.accel_settings)
+
         performance_settings = self._create_performance_settings()
         content_layout.addWidget(performance_settings)
         
@@ -1879,10 +1882,10 @@ class Settings(QWidget):
                     "label":     "显存预算",
                     "type":      "combo",
                     "cfg_item":  cfg.gpuMemoryLimit,
-                    "options":   ["8 GB", "12 GB", "16 GB", "24 GB"],
-                    "value_map": {"8": "8 GB", "12": "12 GB", "16": "16 GB", "24": "24 GB"},
-                    "save_map": {"8 GB": "8", "12 GB": "12", "16 GB": "16", "24 GB": "24"},
-                    "hint": "最大显存用于指导算法成功运行"
+                    "options":   ["自动", "8 GB", "12 GB", "16 GB", "24 GB"],
+                    "value_map": {"Auto": "自动", "8": "8 GB", "12": "12 GB", "16": "16 GB", "24": "24 GB"},
+                    "save_map": {"自动": "Auto", "8 GB": "8", "12 GB": "12", "16 GB": "16", "24 GB": "24"},
+                    "hint": "最大显存用于指导算法成功运行，“自动”按检测到的显存设置"
                 },
                 {
                     "key":         "cuda",
@@ -2177,19 +2180,6 @@ class Settings(QWidget):
         task_parallel_number_card.setSeparatorVisible(True)
         performance_settings_cards.append(task_parallel_number_card)
 
-        hardware_optimization_combox = ComboBox()
-        current_hardware = cfg.get(cfg.hardwareOptimizationType)
-        setFont(hardware_optimization_combox, 14)
-        hardware_optimization_combox.addItems(["Auto", "CPU", "GPU"])
-        index = hardware_optimization_combox.findText(current_hardware)
-        if index >= 0:
-            hardware_optimization_combox.setCurrentIndex(index)
-        hardware_optimization_combox.currentTextChanged.connect(self._on_hardware_type_changed)
-        hardware_optimization_card = CustomCardGroupWidget(title=self.tr("硬件加速"), content=self.tr("设置硬件加速类型"), parent=self)
-        hardware_optimization_card.addWidget(hardware_optimization_combox, stretch=0)
-        hardware_optimization_card.setSeparatorVisible(True)
-        performance_settings_cards.append(hardware_optimization_card)
-
         cpu_compatibility_combox = ComboBox()
         current_cpu_compatibility = cfg.get(cfg.cpuCompatibilityMode)
         setFont(cpu_compatibility_combox, 14)
@@ -2410,14 +2400,7 @@ class Settings(QWidget):
             progress_dialog.append_log(f"\n❌ 错误信息：{error}")
             progress_dialog.progress.setRange(0, 1)
 
-    def _on_hardware_type_changed(self, value: str):
-        cfg.set(cfg.hardwareOptimizationType, value)
-        if value == "CPU":
-            variant = "cpu"
-        elif value == "GPU":
-            variant = "gpu"
-        else:
-            variant = "gpu" if detect_gpu_available() else "cpu"
+    def _on_hardware_variant_changed(self, variant: str):
         deps_path = cfg.get(cfg.localAIModelDeps)
         missing = []
         for capability in AI_CAPABILITIES:

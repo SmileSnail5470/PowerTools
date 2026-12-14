@@ -10,6 +10,7 @@ from app.ui.library.qfluentwidgets import FluentIcon as FIF
 
 from app.ui.view.home import Home
 from app.ui.view.settings import Settings
+from app.ui.view.accel_settings import AccelStartupChecker
 from app.ui.view.blind_watermark import BlindWatermarkRemove
 from app.ui.view.ocr import OCR
 from app.ui.view.watermark_add import WatermarkAdd
@@ -68,6 +69,11 @@ class MainWindow(FluentWindow):
 
         # start theme listener
         self.themeListener.start()
+
+        # hardware acceleration: clean-up, re-test after driver changes, suggest a card
+        self.accelStartupChecker = AccelStartupChecker(self)
+        self.accelStartupChecker.openSettingsRequested.connect(lambda: self.switchTo(self.settingInterface))
+        self.accelStartupChecker.start()
 
     def initNavigation(self):
         # add navigation items

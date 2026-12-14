@@ -1,0 +1,31 @@
+id: nvidia-cuda12
+name: NVIDIA CUDA 12
+description: GTX 10 / 16、RTX 20–50 系列
+impl: cuda
+hal_api: 1
+version: 0.4.0-r1
+channel: stable
+platform: win_amd64
+python_abi: cp312
+core: {kind: shared, version: "1.32.0", component: ort-core-1.32.0-cp312-win_amd64}
+plugin: cuda-plugin-0.4.0-cu12-win_amd64
+components:
+  - cuda12-runtime-12.9-win_amd64
+  # cuDNN 9.11+ dropped Pascal: GTX 10 series (sm_6x) stays on 9.10.2.
+  - select:
+      - {when: {cc_lt: "7.5"}, use: cudnn-9.10.2-cu12-win_amd64}
+      - {else: cudnn-9.29.0-cu12-win_amd64}
+  - cupy-cuda12x-14.2.0-cp312-win_amd64
+model_variant: gpu
+supports_local_runtime: true
+requires:
+  vendor: nvidia
+  sass_archs: ["6.1", "7.5", "8.6", "8.9", "12.0"]
+  # Conservative until validated on R53x/R55x drivers (design 15.2 #3).
+  min_driver_cuda: 12080
+score:
+  base: 60
+  rules:
+    - {when: {cc_lt: "7.5"}, add: 40}
+model_policy: {force_cpu: []}
+probe: {atol: 0.01}

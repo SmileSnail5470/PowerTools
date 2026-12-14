@@ -1,0 +1,23 @@
+id: intel-gpu
+name: Intel 显卡 / NPU（OpenVINO）
+description: Intel Arc 独显、Xe 核显、Core Ultra NPU
+impl: openvino
+hal_api: 1
+version: 1.8.1-r1
+channel: stable
+platform: win_amd64
+python_abi: cp312
+core: {kind: shared, version: "1.32.0", component: ort-core-1.32.0-cp312-win_amd64}
+plugin: ep-openvino-1.8.1-win_amd64
+components: []
+model_variant: gpu
+requires: {vendor: intel}
+score:
+  base: 30
+  rules:
+    - {when: {discrete: true}, add: 20}
+options:
+  ov_device_preference: [GPU, NPU, CPU]
+  load_config: {GPU: {PERFORMANCE_HINT: LATENCY}}
+model_policy: {force_cpu: []}
+probe: {atol: 0.02}

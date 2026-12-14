@@ -1,0 +1,345 @@
+{
+  "schema": 1,
+  "catalog_version": "2026.12.09.0",
+  "channel": "stable",
+  "min_app_version": "0",
+  "generated_at": "2026-12-09T08:40:15.245759+00:00",
+  "components": {
+    "ort-core-1.32.0-cp312-win_amd64": {
+      "kind": "ort_core",
+      "platform": "win_amd64",
+      "size": 0,
+      "unpacked_size": 0,
+      "sha256": "",
+      "sources": [],
+      "license": "MIT",
+      "python_abi": "cp312"
+    },
+    "cuda-plugin-0.4.0-cu13-win_amd64": {
+      "kind": "plugin_ep",
+      "platform": "win_amd64",
+      "size": 0,
+      "unpacked_size": 0,
+      "sha256": "",
+      "sources": [],
+      "license": "MIT"
+    },
+    "cuda13-runtime-13.5-win_amd64": {
+      "kind": "native_libs",
+      "platform": "win_amd64",
+      "size": 0,
+      "unpacked_size": 0,
+      "sha256": "",
+      "sources": [],
+      "license": "NVIDIA CUDA EULA (redistributable, Attachment A)"
+    },
+    "cudnn-9.29.0-cu13-win_amd64": {
+      "kind": "native_libs",
+      "platform": "win_amd64",
+      "size": 0,
+      "unpacked_size": 0,
+      "sha256": "",
+      "sources": [],
+      "license": "NVIDIA cuDNN SLA (redistributable)"
+    },
+    "cupy-cuda13x-14.2.0-cp312-win_amd64": {
+      "kind": "python_pkg",
+      "platform": "win_amd64",
+      "size": 0,
+      "unpacked_size": 0,
+      "sha256": "",
+      "sources": [],
+      "license": "MIT",
+      "python_abi": "cp312"
+    },
+    "cuda-plugin-0.4.0-cu12-win_amd64": {
+      "kind": "plugin_ep",
+      "platform": "win_amd64",
+      "size": 0,
+      "unpacked_size": 0,
+      "sha256": "",
+      "sources": [],
+      "license": "MIT"
+    },
+    "cuda12-runtime-12.9-win_amd64": {
+      "kind": "native_libs",
+      "platform": "win_amd64",
+      "size": 0,
+      "unpacked_size": 0,
+      "sha256": "",
+      "sources": [],
+      "license": "NVIDIA CUDA EULA (redistributable, Attachment A)"
+    },
+    "cudnn-9.10.2-cu12-win_amd64": {
+      "kind": "native_libs",
+      "platform": "win_amd64",
+      "size": 0,
+      "unpacked_size": 0,
+      "sha256": "",
+      "sources": [],
+      "license": "NVIDIA cuDNN SLA (redistributable)"
+    },
+    "cudnn-9.29.0-cu12-win_amd64": {
+      "kind": "native_libs",
+      "platform": "win_amd64",
+      "size": 0,
+      "unpacked_size": 0,
+      "sha256": "",
+      "sources": [],
+      "license": "NVIDIA cuDNN SLA (redistributable)"
+    },
+    "cupy-cuda12x-14.2.0-cp312-win_amd64": {
+      "kind": "python_pkg",
+      "platform": "win_amd64",
+      "size": 0,
+      "unpacked_size": 0,
+      "sha256": "",
+      "sources": [],
+      "license": "MIT",
+      "python_abi": "cp312"
+    },
+    "ep-openvino-1.8.1-win_amd64": {
+      "kind": "plugin_ep",
+      "platform": "win_amd64",
+      "size": 0,
+      "unpacked_size": 0,
+      "sha256": "",
+      "sources": [],
+      "license": "MIT / Apache-2.0 (OpenVINO), see third-party-programs.txt"
+    },
+    "ep-directml-f66284f-win_amd64": {
+      "kind": "plugin_ep",
+      "platform": "win_amd64",
+      "size": 0,
+      "unpacked_size": 0,
+      "sha256": "",
+      "sources": [],
+      "license": "MIT (DirectML.dll: Microsoft DirectML redistributable license)"
+    }
+  },
+  "backends": [
+    {
+      "id": "cpu",
+      "name": "CPU（内置）",
+      "description": "所有电脑均可使用，无需下载",
+      "impl": "cpu",
+      "hal_api": 1,
+      "version": "builtin",
+      "channel": "stable",
+      "platform": "any",
+      "model_variant": "cpu",
+      "score": {
+        "base": 10
+      }
+    },
+    {
+      "id": "nvidia-cuda13",
+      "name": "NVIDIA CUDA 13",
+      "description": "GTX 16、RTX 20–50 系列，需较新驱动",
+      "impl": "cuda",
+      "hal_api": 1,
+      "version": "0.4.0-r1",
+      "channel": "stable",
+      "platform": "win_amd64",
+      "python_abi": "cp312",
+      "core": {
+        "kind": "shared",
+        "version": "1.32.0",
+        "component": "ort-core-1.32.0-cp312-win_amd64"
+      },
+      "plugin": "cuda-plugin-0.4.0-cu13-win_amd64",
+      "components": [
+        "cuda13-runtime-13.5-win_amd64",
+        "cudnn-9.29.0-cu13-win_amd64",
+        "cupy-cuda13x-14.2.0-cp312-win_amd64"
+      ],
+      "model_variant": "gpu",
+      "supports_local_runtime": true,
+      "requires": {
+        "vendor": "nvidia",
+        "sass_archs": [
+          "7.5",
+          "8.0",
+          "8.6",
+          "8.9",
+          "12.0"
+        ],
+        "min_driver_cuda": 13000
+      },
+      "score": {
+        "base": 70
+      },
+      "model_policy": {
+        "force_cpu": []
+      },
+      "probe": {
+        "atol": 0.01
+      }
+    },
+    {
+      "id": "nvidia-cuda12",
+      "name": "NVIDIA CUDA 12",
+      "description": "GTX 10 / 16、RTX 20–50 系列",
+      "impl": "cuda",
+      "hal_api": 1,
+      "version": "0.4.0-r1",
+      "channel": "stable",
+      "platform": "win_amd64",
+      "python_abi": "cp312",
+      "core": {
+        "kind": "shared",
+        "version": "1.32.0",
+        "component": "ort-core-1.32.0-cp312-win_amd64"
+      },
+      "plugin": "cuda-plugin-0.4.0-cu12-win_amd64",
+      "components": [
+        "cuda12-runtime-12.9-win_amd64",
+        {
+          "select": [
+            {
+              "when": {
+                "cc_lt": "7.5"
+              },
+              "use": "cudnn-9.10.2-cu12-win_amd64"
+            },
+            {
+              "else": "cudnn-9.29.0-cu12-win_amd64"
+            }
+          ]
+        },
+        "cupy-cuda12x-14.2.0-cp312-win_amd64"
+      ],
+      "model_variant": "gpu",
+      "supports_local_runtime": true,
+      "requires": {
+        "vendor": "nvidia",
+        "sass_archs": [
+          "6.1",
+          "7.5",
+          "8.6",
+          "8.9",
+          "12.0"
+        ],
+        "min_driver_cuda": 12080
+      },
+      "score": {
+        "base": 60,
+        "rules": [
+          {
+            "when": {
+              "cc_lt": "7.5"
+            },
+            "add": 40
+          }
+        ]
+      },
+      "model_policy": {
+        "force_cpu": []
+      },
+      "probe": {
+        "atol": 0.01
+      }
+    },
+    {
+      "id": "intel-gpu",
+      "name": "Intel 显卡 / NPU（OpenVINO）",
+      "description": "Intel Arc 独显、Xe 核显、Core Ultra NPU",
+      "impl": "openvino",
+      "hal_api": 1,
+      "version": "1.8.1-r1",
+      "channel": "stable",
+      "platform": "win_amd64",
+      "python_abi": "cp312",
+      "core": {
+        "kind": "shared",
+        "version": "1.32.0",
+        "component": "ort-core-1.32.0-cp312-win_amd64"
+      },
+      "plugin": "ep-openvino-1.8.1-win_amd64",
+      "components": [],
+      "model_variant": "gpu",
+      "requires": {
+        "vendor": "intel"
+      },
+      "score": {
+        "base": 30,
+        "rules": [
+          {
+            "when": {
+              "discrete": true
+            },
+            "add": 20
+          }
+        ]
+      },
+      "options": {
+        "ov_device_preference": [
+          "GPU",
+          "NPU",
+          "CPU"
+        ],
+        "load_config": {
+          "GPU": {
+            "PERFORMANCE_HINT": "LATENCY"
+          }
+        }
+      },
+      "model_policy": {
+        "force_cpu": []
+      },
+      "probe": {
+        "atol": 0.02
+      }
+    },
+    {
+      "id": "amd-gpu",
+      "name": "AMD / 通用显卡（DirectML）",
+      "description": "AMD Radeon；也适用于其它支持 DirectX 12 的显卡",
+      "impl": "directml",
+      "hal_api": 1,
+      "version": "f66284f-r1",
+      "channel": "stable",
+      "platform": "win_amd64",
+      "python_abi": "cp312",
+      "core": {
+        "kind": "shared",
+        "version": "1.32.0",
+        "component": "ort-core-1.32.0-cp312-win_amd64"
+      },
+      "plugin": "ep-directml-f66284f-win_amd64",
+      "components": [],
+      "model_variant": "gpu",
+      "requires": {
+        "vendor": [
+          "amd",
+          "nvidia",
+          "intel",
+          "qualcomm"
+        ]
+      },
+      "score": {
+        "base": 20,
+        "rules": [
+          {
+            "when": {
+              "vendor": "amd"
+            },
+            "add": 30
+          },
+          {
+            "when": {
+              "discrete": true
+            },
+            "add": 5
+          }
+        ]
+      },
+      "model_policy": {
+        "force_cpu": []
+      },
+      "probe": {
+        "atol": 0.02
+      }
+    }
+  ]
+}

@@ -11,6 +11,7 @@ from typing import Callable
 from PySide6.QtCore import QRunnable, Slot
 from app.utils.logger import get_log_manager
 from app.controllers.task_future import TaskStatus, TaskFuture
+from app.hal.probe import SPAWN_ENV_LOCK
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +100,9 @@ class Worker(QRunnable):
             args=(self.func, msg_queue, cancel_event, self._get_log_dir(), task_tmp_dir, self.args, self.kwargs),
             daemon=True,
         )
-        process.start()
+        # Never start while a hardware self-test temporarily overrides the environment.
+        with SPAWN_ENV_LOCK:
+            process.start()
 
         try:
             self._monitor_loop(process, msg_queue, cancel_event)

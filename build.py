@@ -31,10 +31,46 @@ def get_base_options(outdir):
         '--noinclude-pytest-mode=nofollow',
         '--noinclude-unittest-mode=nofollow',
         '--include-package=cryptography',
+        # ONNX Runtime and GPU libraries are not compiled into the app: the CPU core is shipped
+        # as plain files in runtime/core (see stage_runtime_core) and acceleration components are
+        # downloaded at runtime (app/hal).
+        '--nofollow-import-to=onnxruntime,cupy,cupyx,cupy_backends,fastrlock,cuda',
+        # stdlib / third-party modules imported by onnxruntime that Nuitka cannot see anymore
+        '--include-module=packaging.version',
+        '--include-module=flatbuffers',
+        '--include-module=google.protobuf',
+        '--include-module=ctypes.util',
+        '--include-module=importlib.metadata',
+        '--include-package=app.hal',
+        '--include-data-files=app/hal/catalog_builtin.json=app/hal/catalog_builtin.json',
+        '--include-data-dir=runtime=runtime',
         '--include-package=app.algorithms',
         '--include-data-dir=app/algorithms=app/algorithms',
         '--include-data-dir=app/library=app/license'
     ]
+
+def stage_runtime_core(project_root):
+    import importlib.util
+    import shutil
+
+    spec = importlib.util.find_spec("onnxruntime")
+    if spec is None or not spec.origin:
+        raise SystemExit("onnxruntime is not installed in the build environment")
+    package_dir = os.path.dirname(spec.origin)
+    info = open(os.path.join(package_dir, "capi", "build_and_package_info.py"), encoding="utf-8").read()
+    if "package_name = 'onnxruntime'" not in info:
+        raise SystemExit("The build environment must use the CPU 'onnxruntime' package, not a GPU/DirectML build")
+    target = os.path.join(project_root, "runtime", "core", "onnxruntime")
+    shutil.rmtree(os.path.dirname(target), ignore_errors=True)
+    skip = shutil.ignore_patterns("__pycache__", "transformers", "tools", "quantization", "datasets", "backend", "*.pyc")
+    shutil.copytree(package_dir, target, ignore=skip)
+    pub = os.path.join(project_root, "app", "hal", "catalog_pub.pem")
+    if os.path.exists(pub):
+        print(f"Catalog public key: {pub}")
+    else:
+        print("Warning: app/hal/catalog_pub.pem missing, remote catalogs will be rejected")
+    print(f"Staged CPU onnxruntime core -> {target}")
+
 
 def build_macos_command(args, project_root, outdir):
     cmd = get_base_options(outdir)
@@ -59,9 +95,6 @@ def build_windows_command(args, project_root, outdir):
     cmd.append('--mode=standalone')
     
     cmd.extend([
-        '--include-package=cupy',
-        '--include-package-data=cupy',
-        '--include-package=cupy_backends',
         '--windows-console-mode=disable',
         f'--company-name={COPYRIGHT}',
         f'--product-name={APP_NAME}',
@@ -95,6 +128,9 @@ def main():
     else:
         raise SystemExit('Unsupported platform: {}'.format(sys.platform))
 
+    stage_runtime_core(project_root)
+    if os.path.exists(os.path.join(project_root, "app", "hal", "catalog_pub.pem")):
+        cmd.append('--include-data-files=app/hal/catalog_pub.pem=app/hal/catalog_pub.pem')
     cmd.append(entrypoint)
 
     print('-' * 60)

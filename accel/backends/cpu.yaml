@@ -1,0 +1,10 @@
+id: cpu
+name: CPU（内置）
+description: 所有电脑均可使用，无需下载
+impl: cpu
+hal_api: 1
+version: builtin
+channel: stable
+platform: any
+model_variant: cpu
+score: {base: 10}
