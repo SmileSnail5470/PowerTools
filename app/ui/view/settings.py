@@ -1862,28 +1862,59 @@ class Settings(QWidget):
             status=""
         )
 
+        def _cuda_dll_paths(cuda_major_version: str, is_windows: bool) -> list[str]:
+            cufft_version = "12" if int(cuda_major_version) >= 13 else "11"
+            if is_windows:
+                return [
+                    f"cublasLt64_{cuda_major_version}.dll",
+                    f"cublas64_{cuda_major_version}.dll",
+                    f"cufft64_{cufft_version}.dll",
+                    f"cudart64_{cuda_major_version}.dll",
+                ]
+            return [
+                f"libcublasLt.so.{cuda_major_version}",
+                f"libcublas.so.{cuda_major_version}",
+                f"libnvrtc.so.{cuda_major_version}",
+                "libcurand.so.10",
+                f"libcufft.so.{cufft_version}",
+                f"libcudart.so.{cuda_major_version}",
+            ]
+
         def _check_cuda_env(card: MultiConfigSoftwareCard):
             cuda_path = card.get_value("cuda")
-            if platform.system().lower() == "windows":
-                cuda_dll_paths = [
-                    "cublasLt64_12.dll",
-                    "cublas64_12.dll",
-                    "cufft64_11.dll",
-                    "cudart64_12.dll",
-                ]
+            is_windows = platform.system().lower() == "windows"
+            if not os.path.isdir(cuda_path):
+                return False, f"{cuda_path} 不是有效目录"
+            try:
+                filenames = set(os.listdir(cuda_path))
+            except OSError as exc:
+                return False, f"无法读取目录 {cuda_path}: {exc}"
+            version_prefix = "cublasLt64_" if is_windows else "libcublasLt.so."
+            version_suffix = ".dll" if is_windows else ""
+            cuda_versions = set()
+            for filename in filenames:
+                if not filename.startswith(version_prefix) or not filename.endswith(version_suffix):
+                    continue
+                version = filename[len(version_prefix):]
+                if version_suffix:
+                    version = version[:-len(version_suffix)]
+                if version.isdigit() and int(version) >= 12:
+                    cuda_versions.add(version)
+
+            if not cuda_versions:
+                return False, f"{cuda_path} 中未找到 CUDA 12 或更高版本的 cuBLAS Lt 库"
+
+            missing_by_version = []
+            for cuda_major_version in sorted(cuda_versions, key=int, reverse=True):
+                cuda_dll_paths = _cuda_dll_paths(cuda_major_version, is_windows)
+                missing = [item for item in cuda_dll_paths if not os.path.isfile(os.path.join(cuda_path, item))]
+                if not missing:
+                    break
+                missing_by_version.append((cuda_major_version, missing))
             else:
-                cuda_dll_paths = [
-                    "libcublasLt.so.12",
-                    "libcublas.so.12",
-                    "libnvrtc.so.12",
-                    "libcurand.so.10",
-                    "libcufft.so.11",
-                    "libcudart.so.12",
-                ]
-            for item in cuda_dll_paths:
-                item_path = os.path.join(cuda_path, item)
-                if not os.path.exists(item_path):
-                    return False, f"{item_path} 不存在"
+                version, missing = missing_by_version[0]
+                return False, (f"未找到完整的 CUDA {version} 运行库，缺少：" + "、".join(missing))
+
             os.makedirs(cfg.softwareInvalidPath, exist_ok=True)
             gpu_config_path = os.path.join(cfg.softwareInvalidPath, "gpu_env_config.json")
             data = {}
@@ -1910,8 +1941,6 @@ class Settings(QWidget):
                 ]
             else:
                 cudnn_dll_paths = ["libcudnn.so.9"]
-            if "x64" in cudnn_path and "12." not in cudnn_path:
-                return False, "请选择包含 12.x 的路径"
             for item in cudnn_dll_paths:
                 item_path = os.path.join(cudnn_path, item)
                 if not os.path.exists(item_path):
