@@ -20,13 +20,6 @@ logger = logging.getLogger("UI.accel")
 
 LOCAL_RUNTIME_PARAM = "accel_local_runtime"
 
-COLOR_GREEN = "#22c55e"
-COLOR_BLUE = "#3b82f6"
-COLOR_AMBER = "#eab308"
-COLOR_RED = "#ef4444"
-COLOR_GRAY = "#9ca3af"
-COLOR_PURPLE = "#8b5cf6"
-
 
 def format_size(size):
     if not size:
@@ -142,9 +135,10 @@ class AccelCard(QFrame):
         self.setMinimumWidth(250)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         is_current = status.id == current_card
-        border = "#4f46e5" if is_current else ("#a5b4fc" if status.recommended else "#e5e7eb")
+        border = "#c7d2fe" if is_current else ("#ddd6fe" if status.recommended else "#e5e7eb")
+        background = "#fafaff" if is_current else "white"
         self.setStyleSheet(f"""
-            QFrame#accelCard {{ background: white; border: 1px solid {border}; border-radius: 12px; }}
+            QFrame#accelCard {{ background: {background}; border: 1px solid {border}; border-radius: 12px; }}
             QLabel {{ border: none; background: transparent; }}
         """)
         layout = QVBoxLayout(self)
@@ -152,14 +146,31 @@ class AccelCard(QFrame):
         layout.setSpacing(6)
 
         head = QHBoxLayout()
+        icon = FluentIcon.DEVELOPER_TOOLS if status.id == "cpu" else FluentIcon.SPEED_HIGH
+        icon_label = QLabel()
+        icon_label.setObjectName("accelCardIcon")
+        icon_label.setFixedSize(36, 36)
+        icon_label.setAlignment(Qt.AlignCenter)
+        icon_label.setPixmap(icon.qicon().pixmap(20, 20))
+        icon_label.setStyleSheet("""
+            QLabel#accelCardIcon {
+                background: white;
+                border: 1px solid #e0e7ff;
+                border-radius: 9px;
+            }
+        """)
+        head.addWidget(icon_label)
         title = QLabel(status.name)
         setFont(title, 14, QFont.Bold)
         title.setStyleSheet("color: #111827;")
         head.addWidget(title, 1)
-        for text, color in self._badges(status, is_current):
+        for text, background, foreground in self._badges(status, is_current):
             badge = QLabel(text)
-            setFont(badge, 11, QFont.DemiBold)
-            badge.setStyleSheet(f"color: white; background: {color}; border-radius: 8px; padding: 2px 8px;")
+            setFont(badge, 10, QFont.DemiBold)
+            badge.setStyleSheet(
+                f"color: {foreground}; background: {background}; "
+                "border-radius: 6px; padding: 2px 7px;"
+            )
             head.addWidget(badge, 0)
         layout.addLayout(head)
 
@@ -173,15 +184,27 @@ class AccelCard(QFrame):
         if not status.builtin:
             meta.append(format_size(status.size))
             meta.append(f"v{status.installed_version or status.version}")
-        if status.compatible and status.device_name:
-            meta.append(status.device_name)
         if status.channel != "stable":
             meta.append(self.tr("实验"))
-        meta_label = QLabel(" · ".join(meta))
-        meta_label.setWordWrap(True)
-        setFont(meta_label, 11)
-        meta_label.setStyleSheet("color: #4b5563;")
-        layout.addWidget(meta_label)
+        if meta:
+            meta_label = QLabel(" · ".join(meta))
+            meta_label.setWordWrap(True)
+            setFont(meta_label, 11)
+            meta_label.setStyleSheet("color: #4b5563;")
+            layout.addWidget(meta_label)
+        if status.compatible and status.device_name:
+            device_label = QLabel(status.device_name)
+            setFont(device_label, 10)
+            device_label.setStyleSheet("""
+                QLabel {
+                    color: #475569;
+                    background: white;
+                    border: 1px solid #e2e8f0;
+                    border-radius: 6px;
+                    padding: 2px 7px;
+                }
+            """)
+            layout.addWidget(device_label, alignment=Qt.AlignLeft)
 
         notes = list(status.reasons)
         if status.probe and not status.probe.get("ok"):
@@ -217,20 +240,20 @@ class AccelCard(QFrame):
     def _badges(status, is_current):
         badges = []
         if is_current:
-            badges.append(("当前", "#4f46e5"))
+            badges.append(("当前", "#eef2ff", "#4f46e5"))
         if status.recommended:
-            badges.append(("推荐", COLOR_PURPLE))
+            badges.append(("推荐", "#f3f0ff", "#7c3aed"))
         if status.builtin:
-            badges.append(("内置", COLOR_GREEN))
+            badges.append(("内置", "#ecfdf5", "#15803d"))
         elif status.installed:
             if status.probe_ok:
-                badges.append(("已安装", COLOR_GREEN))
+                badges.append(("已安装", "#ecfdf5", "#15803d"))
             else:
-                badges.append(("自检失败", COLOR_RED))
+                badges.append(("自检失败", "#fef2f2", "#b91c1c"))
         elif not status.compatible:
-            badges.append(("不兼容", COLOR_GRAY))
+            badges.append(("不兼容", "#f3f4f6", "#6b7280"))
         elif not status.downloadable:
-            badges.append(("未发布", COLOR_AMBER))
+            badges.append(("未发布", "#fff7ed", "#c2410c"))
         return badges
 
     @staticmethod
@@ -269,22 +292,33 @@ class AccelSettingsGroup(CustomGroupBox):
     activeVariantChanged = Signal(str)
     COLUMNS = 3
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, local_runtime_settings=None):
         super().__init__(title=self.tr("⚡ 硬件加速"), parent=parent)
         self.service = AccelService()
         self._cards = []
         self._tasks = set()
         self._busy = False
         self._progress_dialog = None
+        self.local_runtime_settings = local_runtime_settings
+        self.local_runtime_settings_panel = None
 
         self.hardware_card = CustomCardGroupWidget(title=self.tr("检测到的硬件"), content=self.tr("正在检测…"), parent=self)
         self.hardware_card.setContentWordWrap(True)
+        self.hardware_badge = self._add_title_badge(
+            self.hardware_card,
+            self.tr("● 检测中"),
+            background="#f1f5f9",
+            foreground="#64748b",
+            border="#e2e8f0",
+        )
         self.backend_combo = ComboBox()
         setFont(self.backend_combo, 13)
         self.backend_combo.setMinimumWidth(220)
+        self.backend_combo.setFixedHeight(36)
         self.backend_combo.currentIndexChanged.connect(self._on_choice_changed)
         refresh_btn = QPushButton()
         refresh_btn.setIcon(FluentIcon.SYNC.qicon())
+        refresh_btn.setFixedSize(36, 36)
         refresh_btn.setToolTip(self.tr("刷新硬件与组件目录"))
         refresh_btn.setStyleSheet(_button_style(False))
         refresh_btn.clicked.connect(lambda: self.refresh(refresh_catalog=True, refresh_hardware=True))
@@ -301,32 +335,92 @@ class AccelSettingsGroup(CustomGroupBox):
         self.cards_layout.setVerticalSpacing(12)
         self.addCard(self.cards_container)
 
-        self.addCard(self._create_local_runtime_card())
+        local_runtime_card = self._create_local_runtime_card()
+        self.addCard(local_runtime_card)
+        self._create_local_runtime_settings_panel(local_runtime_card)
         self.addCard(self._create_compile_cache_card())
         self.addCard(self._create_components_dir_card())
 
         self.refresh(refresh_catalog=True)
 
+    def _add_title_badge(
+        self,
+        card,
+        text,
+        background="#f1f5f9",
+        foreground="#64748b",
+        border="#e2e8f0",
+    ):
+        card.textLayout.removeWidget(card.titleLabel)
+        title_row = QHBoxLayout()
+        title_row.setContentsMargins(0, 0, 0, 0)
+        title_row.setSpacing(8)
+        title_row.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        title_row.addWidget(card.titleLabel)
+
+        badge = QLabel(text)
+        setFont(badge, 10, QFont.Medium)
+        badge.setStyleSheet(
+            f"color: {foreground}; background: {background}; border: 1px solid {border}; "
+            "border-radius: 6px; padding: 2px 6px;"
+        )
+        title_row.addWidget(badge, alignment=Qt.AlignVCenter)
+        title_row.addStretch(1)
+        card.textLayout.insertLayout(0, title_row)
+        card.textLayout.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        return badge
+
+    def _set_hardware_badge(self, text, detected=True):
+        if detected:
+            foreground, background, border = "#047857", "#ecfdf5", "#a7f3d0"
+        else:
+            foreground, background, border = "#64748b", "#f1f5f9", "#e2e8f0"
+        self.hardware_badge.setText(f"● {text}")
+        self.hardware_badge.setStyleSheet(
+            f"color: {foreground}; background: {background}; border: 1px solid {border}; "
+            "border-radius: 10px; padding: 2px 7px;"
+        )
+
     def _create_local_runtime_card(self):
         card = CustomCardGroupWidget(
             title=self.tr("使用本机 CUDA/cuDNN"),
-            content=self.tr("下载 NVIDIA 加速组件时不下载 CUDA/cuDNN 运行库，改用“软件配置 → GPU”中设置的本机路径"),
+            content=self.tr("下载加速组件时，跳过 CUDA/cuDNN 运行库"),
             parent=self,
         )
+        self._add_title_badge(card, self.tr("仅 NVIDIA 显卡"))
         switch = ToggleSwitch()
         switch.setActive(bool(cfg.get(cfg.additionalParams).get(LOCAL_RUNTIME_PARAM, False)))
+        self.local_runtime_switch = switch
         switch.toggled.connect(self._on_local_runtime_toggled)
         card.addWidget(switch, 0)
         card.setSeparatorVisible(True)
         return card
 
+    def _create_local_runtime_settings_panel(self, card):
+        if self.local_runtime_settings is None:
+            return
+
+        self.local_runtime_settings_panel = QWidget(card)
+        self.local_runtime_settings_panel.setObjectName("localRuntimeSettingsPanel")
+        self.local_runtime_settings_panel.setStyleSheet(
+            "QWidget#localRuntimeSettingsPanel { "
+            "background: transparent; border: none; border-left: 2px solid #e2e8f0; }"
+        )
+        layout = QVBoxLayout(self.local_runtime_settings_panel)
+        layout.setContentsMargins(16, 12, 24, 16)
+        layout.setSpacing(12)
+        layout.addWidget(self.local_runtime_settings)
+        self.local_runtime_settings_panel.setVisible(self.local_runtime_switch.isActive())
+        card.vBoxLayout.addWidget(self.local_runtime_settings_panel)
+        card.setSeparatorVisible(False)
+
     def _create_compile_cache_card(self):
         card = CustomCardGroupWidget(
             title=self.tr("编译缓存"),
-            content=self.tr("OpenVINO 等后端把编译后的模型缓存到组件目录以加快加载；缓存内容为解密后的模型编译结果，默认关闭（重启生效）"),
+            content=self.tr("条件满足时，使用磁盘缓存临时数据以加快模型加载；默认关闭"),
             parent=self,
         )
-        card.setContentWordWrap(True)
+        self._add_title_badge(card, self.tr("重启生效"))
         switch = ToggleSwitch()
         switch.setActive(bool(cfg.get(cfg.accelCompileCache)))
         switch.toggled.connect(self._on_compile_cache_toggled)
@@ -335,23 +429,41 @@ class AccelSettingsGroup(CustomGroupBox):
         return card
 
     def _create_components_dir_card(self):
-        card = CustomCardGroupWidget(title=self.tr("加速组件目录"), content=self.tr("默认位于 AI 模型路径下的 accel 目录（重启生效）"), parent=self)
+        card = CustomCardGroupWidget(title=self.tr("加速组件目录"), content=self.tr("默认位于 AI 模型路径下的 accel 目录"), parent=self)
+        self._add_title_badge(card, self.tr("重启生效"))
         self.dir_edit = QLineEdit()
         self.dir_edit.setText(cfg.get(cfg.accelComponentsPath))
+        self.dir_edit.setCursorPosition(0)
+        self.dir_edit.textChanged.connect(self.dir_edit.setToolTip)
+        self.dir_edit.setToolTip(self.dir_edit.text())
         self.dir_edit.setPlaceholderText(os.path.join(cfg.get(cfg.localAIModelDeps), "accel"))
-        setFont(self.dir_edit, 13)
+        setFont(self.dir_edit, 12)
+        self.dir_edit.setFixedHeight(36)
+        self.dir_edit.setMinimumWidth(0)
+        self.dir_edit.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.dir_edit.setStyleSheet("""
-            QLineEdit { padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 8px; background: white; color: #333; }
-            QLineEdit:focus { border: 1px solid #4f46e5; }
+            QLineEdit { padding: 4px 10px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; color: #475569; }
+            QLineEdit:focus { background: white; border: 1px solid #4f46e5; }
         """)
         self.dir_edit.editingFinished.connect(self._on_dir_changed)
         browse = QPushButton()
-        browse.setIcon(FluentIcon.FOLDER_ADD.qicon())
-        browse.setStyleSheet(_button_style(False))
+        browse.setIcon(FluentIcon.FOLDER.qicon())
+        browse.setFixedSize(36, 36)
+        browse.setStyleSheet("""
+            QPushButton { background: #f1f5f9; color: #64748b; border: 1px solid #e2e8f0; border-radius: 8px; padding: 4px; }
+            QPushButton:hover { background: #e2e8f0; color: #334155; }
+            QPushButton:pressed { background: #cbd5e1; border-color: #cbd5e1; }
+        """)
         browse.clicked.connect(self._browse_dir)
         import_btn = QPushButton(self.tr("导入离线包"))
+        import_btn.setIcon(FluentIcon.ZIP_FOLDER.qicon())
         setFont(import_btn, 12)
-        import_btn.setStyleSheet(_button_style(False))
+        import_btn.setFixedHeight(36)
+        import_btn.setStyleSheet("""
+            QPushButton { padding: 6px 12px; background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; border-radius: 8px; }
+            QPushButton:hover { background: #e2e8f0; }
+            QPushButton:pressed { background: #cbd5e1; border-color: #cbd5e1; }
+        """)
         import_btn.clicked.connect(self._import_bundle)
         card.addWidget(self.dir_edit, 1)
         card.addWidget(browse, 0)
@@ -374,10 +486,17 @@ class AccelSettingsGroup(CustomGroupBox):
     def _on_status(self, result, task):
         self._tasks.discard(task)
         if result.get("error"):
+            self._set_hardware_badge(self.tr("状态未知"), detected=False)
             self.hardware_card.setContent(self.tr(f"读取硬件加速信息失败：{result['error']}"))
             return
         hw = result["hw"]
-        self.hardware_card.setContent(hw.summary())
+        gpu = hw.primary_gpu()
+        if gpu:
+            label = "Apple GPU" if "Apple" in gpu.name else "GPU"
+        else:
+            label = "CPU"
+        self._set_hardware_badge(self.tr(label))
+        self.hardware_card.setContent(self.tr("选择用于模型推理的首选计算后端"))
         self._cards = result["cards"]
         self._render_cards()
         self._render_choices()
@@ -555,6 +674,8 @@ class AccelSettingsGroup(CustomGroupBox):
         ask_restart(self, self.tr("硬件加速方式已修改，重启后生效。"))
 
     def _on_local_runtime_toggled(self, flag):
+        if self.local_runtime_settings_panel is not None:
+            self.local_runtime_settings_panel.setVisible(bool(flag))
         params = cfg.get(cfg.additionalParams)
         params[LOCAL_RUNTIME_PARAM] = bool(flag)
         cfg.additionalParams.value = params
@@ -576,6 +697,7 @@ class AccelSettingsGroup(CustomGroupBox):
         directory = QFileDialog.getExistingDirectory(self, self.tr("选择加速组件目录"), self.dir_edit.text() or accel_root())
         if directory:
             self.dir_edit.setText(directory)
+            self.dir_edit.setCursorPosition(0)
             self._on_dir_changed()
 
     def _on_dir_changed(self):

@@ -1253,13 +1253,24 @@ class InitProgressDialog(QDialog):
         self.close_btn.hide()
 
 class MultiConfigSoftwareCard(QFrame):
-    def __init__(self, name: str, icon: dict, description: str, fields: list, parent=None):
+    def __init__(
+        self,
+        name: str,
+        icon: dict,
+        description: str,
+        fields: list,
+        parent=None,
+        borderless=False,
+        show_header=True,
+    ):
         super().__init__(parent)
         self.setObjectName("softwareCard")
         self._name = name
         self._icon = icon
         self._description = description
         self._fields = fields
+        self._borderless = borderless
+        self._show_header = show_header
         self._widgets: dict = {}
         self._badges: dict = {}
         self._setup_ui()
@@ -1285,66 +1296,87 @@ class MultiConfigSoftwareCard(QFrame):
 
     def _setup_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 16, 16, 16)
+        if self._show_header:
+            layout.setContentsMargins(16, 16, 16, 16)
+        else:
+            layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(16)
-        icon_label = QLabel(self._icon["symbol"])
-        icon_label.setFixedSize(40, 40)
-        icon_label.setAlignment(Qt.AlignCenter)
-        setFont(icon_label, 20)
-        g0, g1 = self._icon["gradient"]
-        icon_label.setStyleSheet(f"""
-            QLabel {{
-                background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {g0}, stop:1 {g1});
-                border-radius: 10px;
-                color: white;
-            }}
-        """)
-        name_info = QVBoxLayout()
-        name_info.setSpacing(2)
-        name_label = QLabel(self.tr(self._name))
-        setFont(name_label, 16, QFont.Bold)
-        name_label.setStyleSheet("color: #1f2937;")
-        desc_label = QLabel(self.tr(self._description))
-        setFont(desc_label, 12, QFont.Bold)
-        desc_label.setStyleSheet("color: #6b7280;")
-        name_info.addWidget(name_label)
-        name_info.addWidget(desc_label)
+        if self._show_header:
+            icon_label = QLabel(self._icon["symbol"])
+            icon_label.setFixedSize(40, 40)
+            icon_label.setAlignment(Qt.AlignCenter)
+            setFont(icon_label, 20)
+            g0, g1 = self._icon["gradient"]
+            icon_label.setStyleSheet(f"""
+                QLabel {{
+                    background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {g0}, stop:1 {g1});
+                    border-radius: 10px;
+                    color: white;
+                }}
+            """)
+            name_info = QVBoxLayout()
+            name_info.setSpacing(2)
+            name_label = QLabel(self.tr(self._name))
+            setFont(name_label, 16, QFont.Bold)
+            name_label.setStyleSheet("color: #1f2937;")
+            desc_label = QLabel(self.tr(self._description))
+            setFont(desc_label, 12, QFont.Bold)
+            desc_label.setStyleSheet("color: #6b7280;")
+            name_info.addWidget(name_label)
+            name_info.addWidget(desc_label)
 
-        header_layout = QHBoxLayout()
-        header_layout.setSpacing(10)
-        header_layout.addWidget(icon_label)
-        header_layout.addLayout(name_info)
-        header_layout.addStretch()
-        layout.addLayout(header_layout)
+            header_layout = QHBoxLayout()
+            header_layout.setSpacing(10)
+            header_layout.addWidget(icon_label)
+            header_layout.addLayout(name_info)
+            header_layout.addStretch()
+            layout.addLayout(header_layout)
 
         for field in self._fields:
             row = self._build_field_row(field)
             layout.addLayout(row)
 
-        self.setStyleSheet("""
-            QFrame#softwareCard {
-                background: #fafafa;
-                border: 1px solid #e5e7eb;
+        border = "none" if self._borderless else "1px solid #e5e7eb"
+        hover_border = "none" if self._borderless else "1px solid #4f46e5"
+        background = "transparent" if self._borderless else "#fafafa"
+        hover_background = "transparent" if self._borderless else "#f9fafb"
+        self.setStyleSheet(f"""
+            QFrame#softwareCard {{
+                background: {background};
+                border: {border};
                 border-radius: 12px;
-            }
-            QFrame#softwareCard:hover {
-                background: #f9fafb;
-                border: 1px solid #4f46e5;
-            }
+            }}
+            QFrame#softwareCard:hover {{
+                background: {hover_background};
+                border: {hover_border};
+            }}
         """)
 
-    def _build_field_row(self, field: dict) -> QHBoxLayout:
-        row = QHBoxLayout()
-        row.setSpacing(8)
+    def _build_field_row(self, field: dict):
+        if field.get("type", "path") == "combo":
+            row = QHBoxLayout()
+            row.setSpacing(8)
+            label = QLabel(self.tr(field["label"]))
+            setFont(label, 13, QFont.DemiBold)
+            label.setStyleSheet("color: #374151;")
+            row.addWidget(label)
+            return self._build_combo_row(row, field)
+
+        row = QVBoxLayout()
+        row.setSpacing(6)
+        header = QHBoxLayout()
         label = QLabel(self.tr(field["label"]))
-        setFont(label, 13, QFont.DemiBold)
+        setFont(label, 12, QFont.Medium)
         label.setStyleSheet("color: #374151;")
-        row.addWidget(label)
-        field_type = field.get("type", "path")
-        if field_type == "combo":
-            row = self._build_combo_row(row, field)
-        else:
-            row = self._build_path_row(row, field)
+        header.addWidget(label)
+        header.addStretch(1)
+
+        controls = QHBoxLayout()
+        controls.setSpacing(8)
+        self._build_path_row(controls, field)
+        self._append_verify(header, controls, field)
+        row.addLayout(header)
+        row.addLayout(controls)
         return row
 
     def _build_path_row(self, row: QHBoxLayout, field: dict) -> QHBoxLayout:
@@ -1356,17 +1388,20 @@ class MultiConfigSoftwareCard(QFrame):
             if "placeholder" in field:
                 edit.setPlaceholderText(self.tr(field["placeholder"]))
         edit.textChanged.connect(lambda val, item=cfg_item, field=field: self._update_global_config(item, val, field))
-        setFont(edit, 13)
+        setFont(edit, 12)
+        edit.setFixedHeight(36)
+        edit.setMinimumWidth(0)
+        edit.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         edit.setStyleSheet(self._input_style())
 
         browse_btn = QPushButton()
-        browse_btn.setIcon(FluentIcon.FOLDER_ADD.qicon())
+        browse_btn.setIcon(FluentIcon.FOLDER.qicon())
+        browse_btn.setFixedSize(36, 36)
         browse_btn.setStyleSheet(self._btn_style(bg="#f3f4f6", hover="#d1d5db"))
         browse_btn.clicked.connect(lambda _=False, e=edit: self._select_folder(e))
 
-        row.addWidget(edit)
+        row.addWidget(edit, 1)
         row.addWidget(browse_btn)
-        self._append_verify(row, field)
         self._widgets[field["key"]] = edit
         return row
 
@@ -1376,10 +1411,17 @@ class MultiConfigSoftwareCard(QFrame):
         save_map: dict = field.get("save_map", {})
         combo = ComboBox()
         setFont(combo, 13)
+        combo.setFixedHeight(36)
         combo.addItems(field.get("options", []))
         current_stored = str(cfg.get(cfg_item))
         display_text = value_map.get(current_stored, current_stored)
-        combo.setCurrentIndex(combo.findText(display_text))
+        current_index = combo.findText(display_text)
+        if current_index < 0 and "default" in field:
+            display_text = field["default"]
+            current_index = combo.findText(display_text)
+            if current_index >= 0:
+                cfg.set(cfg_item, save_map.get(display_text, display_text))
+        combo.setCurrentIndex(current_index)
 
         def _on_changed(text: str, item=cfg_item, smap=save_map):
             cfg.set(item, smap.get(text, text))
@@ -1391,32 +1433,45 @@ class MultiConfigSoftwareCard(QFrame):
             setFont(hint, 11)
             hint.setStyleSheet("color: #9ca3af;")
             row.addWidget(hint)
-        self._append_verify(row, field)
+        self._append_verify(row, row, field)
         row.addStretch()
         self._widgets[field["key"]] = combo
         return row
 
-    def _append_verify(self, row: QHBoxLayout, field: dict):
+    def _append_verify(self, header: QHBoxLayout, controls: QHBoxLayout, field: dict):
         verify_cfg = field.get("verify")
         if not verify_cfg:
             return
         badge = StatusBadge(text=self.tr("未验证"), color="#eab308")
         self._badges[field["key"]] = badge
+        badge_color = "#eab308"
+        badge_text = "未验证"
         try:
-            text = cfg.get(cfg.additionalParams)["SoftwareSettings"][f"{self._name}_{field["key"]}_status_info"]["text"]
-            color = cfg.get(cfg.additionalParams)["SoftwareSettings"][f"{self._name}_{field["key"]}_status_info"]["color"]
-            badge.setLabel(text=text, color=color)
+            status_info = cfg.get(cfg.additionalParams)["SoftwareSettings"][f"{self._name}_{field['key']}_status_info"]
+            badge_text = status_info["text"]
+            badge_color = status_info["color"]
         except Exception:
             pass
-        row.addWidget(badge, alignment=Qt.AlignVCenter)
+        badge.setLabel(text=badge_text, color=badge_color)
+        self._style_verification_badge(badge, badge_color)
+        header.addWidget(badge, alignment=Qt.AlignVCenter)
+
         btn_label = self.tr(verify_cfg.get("label", "验证"))
         verify_btn = QPushButton(btn_label)
         setFont(verify_btn, 12, QFont.Bold)
+        verify_btn.setFixedHeight(36)
         verify_btn.setStyleSheet(self._btn_style(bg="#4f46e5", hover="#4338ca", color="white"))
         on_verify = verify_cfg.get("on_verify")
         if callable(on_verify):
             verify_btn.clicked.connect(lambda _=False, fn=on_verify, b=badge, field=field: self._run_verify(fn, b, field))
-        row.addWidget(verify_btn)
+        controls.addWidget(verify_btn)
+
+    @staticmethod
+    def _style_verification_badge(badge: StatusBadge, color: str):
+        badge.dot.setFixedSize(6, 6)
+        badge.dot.setStyleSheet(f"background: {color}; border-radius: 3px;")
+        badge.label.setStyleSheet(f"color: {color}; padding: 0; margin: 0;")
+        setFont(badge.label, 11, QFont.Medium)
 
     def _run_verify(self, on_verify, badge: StatusBadge, field: dict):
         try:
@@ -1442,6 +1497,7 @@ class MultiConfigSoftwareCard(QFrame):
             color = "#dc2626"
         finally:
             badge.setLabel(text=self.tr(text), color=color)
+            self._style_verification_badge(badge, color)
             tmp = cfg.get(cfg.additionalParams).get("SoftwareSettings", {})
             tmp.update({f"{self._name}_{field["key"]}_status_info": {"text": text, "color": color}})
             cfg.additionalParams.value.update({"SoftwareSettings": tmp})
@@ -1450,27 +1506,27 @@ class MultiConfigSoftwareCard(QFrame):
     def _input_style() -> str:
         return """
             QLineEdit {
-                padding: 8px 12px;
-                border: 1px solid #d1d5db;
+                padding: 4px 10px;
+                border: 1px solid #e2e8f0;
                 border-radius: 8px;
-                background: white;
-                color: #333;
+                background: #f8fafc;
+                color: #334155;
             }
-            QLineEdit:focus { border: 1px solid #4f46e5; }
+            QLineEdit:focus { background: white; border: 1px solid #4f46e5; }
         """
 
     @staticmethod
     def _btn_style(bg: str, hover: str, color: str = "#374151") -> str:
         return f"""
             QPushButton {{
-                padding: 8px 12px;
+                padding: 6px 12px;
                 background: {bg};
                 color: {color};
                 border: none;
                 border-radius: 8px;
             }}
             QPushButton:hover {{ background: {hover}; }}
-            QPushButton:pressed {{ background: {hover}; padding: 9px 12px; margin-top: 1px; }}
+            QPushButton:pressed {{ background: {hover}; padding: 6px 12px; }}
         """
 
     def _select_folder(self, target: QLineEdit):
@@ -1781,7 +1837,7 @@ class Settings(QWidget):
         local_ai_settings = self._create_local_ai_settings()
         content_layout.addWidget(local_ai_settings)
 
-        self.accel_settings = AccelSettingsGroup(parent=self)
+        self.accel_settings = AccelSettingsGroup(parent=self, local_runtime_settings=self.gpu_env_card)
         self.accel_settings.activeVariantChanged.connect(self._on_hardware_variant_changed)
         content_layout.addWidget(self.accel_settings)
 
@@ -1872,21 +1928,30 @@ class Settings(QWidget):
             cfg.update_gpu_env()
             return True, ""
 
-        gpu_env_card = MultiConfigSoftwareCard(
+        gpu_memory_card = MultiConfigSoftwareCard(
             name="GPU",
             icon={"symbol": "🎮", "gradient": ["#06b6d4", "#0284c7"]},
-            description="CUDA / cuDNN 路径与显存设置",
+            description="显存预算设置",
             fields=[
                 {
                     "key":       "vram",
                     "label":     "显存预算",
                     "type":      "combo",
                     "cfg_item":  cfg.gpuMemoryLimit,
+                    "default":   "自动",
                     "options":   ["自动", "8 GB", "12 GB", "16 GB", "24 GB"],
                     "value_map": {"Auto": "自动", "8": "8 GB", "12": "12 GB", "16": "16 GB", "24": "24 GB"},
                     "save_map": {"自动": "Auto", "8 GB": "8", "12 GB": "12", "16 GB": "16", "24 GB": "24"},
                     "hint": "最大显存用于指导算法成功运行，“自动”按检测到的显存设置"
                 },
+            ],
+            parent=self,
+        )
+        gpu_env_card = MultiConfigSoftwareCard(
+            name="GPU",
+            icon={"symbol": "🎮", "gradient": ["#06b6d4", "#0284c7"]},
+            description="CUDA / cuDNN 路径设置",
+            fields=[
                 {
                     "key":         "cuda",
                     "label":       "CUDA",
@@ -1911,10 +1976,13 @@ class Settings(QWidget):
                 },
             ],
             parent=self,
+            borderless=True,
+            show_header=False,
         )
-        self.software_cards = [ffmpeg_card, gpu_env_card]
-        for card in self.software_cards:
-            group.addCard(card=card)
+        self.gpu_env_card = gpu_env_card
+        self.software_cards = [ffmpeg_card, gpu_memory_card]
+        group.addCard(card=ffmpeg_card)
+        group.addCard(card=gpu_memory_card)
 
         return group
     
