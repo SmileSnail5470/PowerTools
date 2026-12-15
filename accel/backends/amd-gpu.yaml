@@ -3,7 +3,7 @@
 #   core: {kind: replace, version: "1.24.4", component: ort-directml-1.24.4-cp312-win_amd64}
 #   plugin: null
 id: amd-gpu
-name: AMD / 通用显卡（DirectML）
+name: AMD / 通用显卡
 description: AMD Radeon；也适用于其它支持 DirectX 12 的显卡
 impl: directml
 hal_api: 1

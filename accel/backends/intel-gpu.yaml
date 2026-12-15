@@ -1,14 +1,14 @@
 id: intel-gpu
-name: Intel 显卡 / NPU（OpenVINO）
+name: Intel 显卡
 description: Intel Arc 独显、Xe 核显、Core Ultra NPU
 impl: openvino
 hal_api: 1
-version: 1.8.1-r1
+version: 1.9.0
 channel: stable
 platform: win_amd64
 python_abi: cp312
 core: {kind: shared, version: "1.32.0", component: ort-core-1.32.0-cp312-win_amd64}
-plugin: ep-openvino-1.8.1-win_amd64
+plugin: ep-openvino-1.9.0-win_amd64
 components: []
 model_variant: gpu
 requires: {vendor: intel}
