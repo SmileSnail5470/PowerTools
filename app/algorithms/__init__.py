@@ -1,3 +1,4 @@
+import contextlib
 import json
 import logging
 import os
@@ -5,11 +6,12 @@ import pathlib
 import sys
 import platform
 import threading
+from app.hal.bootstrap import bootstrap as _hal_bootstrap
+_hal_bootstrap()
 import numpy as np
 import onnxruntime as ort
-ort.preload_dlls(directory="")
 import app.library._model_loader as model_loader
-from app.ui.common.utils import global_backend_info_cache
+from app.hal.runtime import get_runtime
 from app.ui.common.config import cfg
 from app.algorithms.hardware_info import set_x64quantprecision
 try:
@@ -22,13 +24,11 @@ algorithms_logger = logging.getLogger("algorithms")
 
 
 def is_gpu_device():
-    hw_type = cfg.get(cfg.hardwareOptimizationType)
-    if hw_type == "CPU":
-        return False
-    if hw_type == "GPU":
-        return True
-    status, _ = global_backend_info_cache.get()
-    return "GPU" in status
+    return get_runtime().is_gpu()
+
+
+def is_cuda_device():
+    return get_runtime().is_cuda()
 
 
 _ONNX_TO_NP_DTYPE = {
@@ -66,6 +66,13 @@ def _is_cuda_session(session):
         return "CUDAExecutionProvider" in providers
     except Exception:
         return False
+
+
+def _session_providers(session):
+    try:
+        return session.get_providers()
+    except Exception:
+        return []
 
 
 def _is_cupy_array(value):
@@ -116,6 +123,9 @@ class IOBindingSession:
         self._states = []
         self._states_lock = threading.Lock()
         self._state = _BindingState(self._states, self._states_lock)
+        # DirectML does not allow concurrent Run() calls on one session.
+        limit = get_runtime().max_concurrent_runs(_session_providers(session))
+        self._run_guard = threading.Lock() if limit == 1 else contextlib.nullcontext()
 
     @property
     def use_cuda(self):
@@ -380,7 +390,8 @@ class IOBindingSession:
             for name, value in self._static_inputs.items():
                 if name not in casted_feed:
                     casted_feed[name] = self._to_numpy_input(name, value)
-        return self._session.run(output_names, casted_feed, **kwargs)
+        with self._run_guard:
+            return self._session.run(output_names, casted_feed, **kwargs)
 
     def _run_numpy_fallback(self, input_feed, run_options=None):
         numpy_feed = {}
@@ -390,7 +401,8 @@ class IOBindingSession:
             for name, value in self._static_inputs.items():
                 if name not in numpy_feed:
                     numpy_feed[name] = self._to_numpy_input(name, value)
-        return self._session.run(None, numpy_feed, run_options=run_options)
+        with self._run_guard:
+            return self._session.run(None, numpy_feed, run_options=run_options)
 
     def _run_bound(self, input_feed, run_options, output_shapes=None, use_cupy=False):
         state = self._state
@@ -602,19 +614,8 @@ class ORTEnvironment:
         with cls._lock:
             if cls._initialized:
                 return
-            available = ort.get_available_providers()
-            if "CUDAExecutionProvider" in available and is_gpu_device():
-                try:
-                    cuda_info = ort.OrtMemoryInfo("Cuda", ort.OrtAllocatorType.ORT_ARENA_ALLOCATOR, 0, ort.OrtMemType.DEFAULT)
-                    arena_cfg = ort.OrtArenaCfg(
-                        0,  # 显存上限
-                        1,  # kSameAsRequested avoids next-power-of-two over-reservation.
-                        0,  # Initial chunk size is unused by kSameAsRequested.
-                        -1,
-                    )
-                    ort.create_and_register_allocator_v2("CUDAExecutionProvider", cuda_info, {}, arena_cfg)
-                except Exception as exc:
-                    algorithms_logger.warning(f"Unable to register bounded CUDA arena: {exc}")
+            # Device allocators are backend specific (the CUDA plugin registers its own).
+            get_runtime().backend.register_env_allocators(ort)
             try:
                 info = ort.OrtMemoryInfo("Cpu", ort.OrtAllocatorType.ORT_ARENA_ALLOCATOR, 0, ort.OrtMemType.DEFAULT)
                 ort.create_and_register_allocator(info, None)
@@ -648,6 +649,7 @@ def general_inference_session(model_path: str, sess_options, providers, provider
         with open(lic_path, "r", encoding="utf-8") as f:
             raw_data = json.load(f)
         license_json = json.dumps(raw_data)
+        providers, provider_options = get_runtime().prepare_session(model_path, sess_options, providers, provider_options)
         old_cwd = os.getcwd()
         os.chdir(os.path.dirname(model_path))
         try:
@@ -692,32 +694,10 @@ def clear_session_cache():
 
 
 def general_provider(enable_cuda_graph: bool = False, use_cpu: bool = False):
+    """``(providers, provider_options)`` for the active acceleration backend (see ``app.hal``)."""
     if use_cpu:
-        providers = ["CPUExecutionProvider"]
-        provider_options = [{}]
-        return providers, provider_options
-    available = ort.get_available_providers()
-    is_apple_silicon = sys.platform == "darwin" and platform.machine() == "arm64"
-    if is_apple_silicon:
-        providers = ["CPUExecutionProvider"]
-        provider_options = [{}]
-    elif "CUDAExecutionProvider" in available and is_gpu_device():
-        providers = ["CUDAExecutionProvider", "CPUExecutionProvider"]
-        cuda_opts = {
-            "arena_extend_strategy": "kSameAsRequested",
-            "cudnn_conv_algo_search": "HEURISTIC",
-            "do_copy_in_default_stream": "1",
-        }
-        if os.getenv("POWERTOOLS_REDUCE_WORKSPACE") == "1":
-            cuda_opts["cudnn_conv_use_max_workspace"] = "0"
-            cuda_opts["cudnn_conv_algo_search"] = "DEFAULT"
-        if enable_cuda_graph:
-            cuda_opts["enable_cuda_graph"] = "1"
-        provider_options = [cuda_opts, {}]
-    else:
-        providers = ["CPUExecutionProvider"]
-        provider_options = [{}]
-    return providers, provider_options
+        return ["CPUExecutionProvider"], [{}]
+    return get_runtime().provider_list(enable_cuda_graph=enable_cuda_graph)
 
 
 def general_session(

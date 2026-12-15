@@ -1,6 +1,8 @@
 import os
+import tempfile
 import cv2
 import numpy as np
+from app.ui.common.config import cfg
 from app.algorithms.visible_watermark_removal.modules.sr_segment import SLBRSegment
 from app.algorithms.visible_watermark_removal.modules.pt_segment import PatchWiperSegment
 from app.algorithms.visible_watermark_removal.modules.pt_inpaint import PatchWiperInpaint
@@ -9,12 +11,11 @@ from app.algorithms.visible_watermark_removal.modules.grig_inpaint import GRIGIn
 from app.algorithms.visible_watermark_removal.modules.emdf_inpaint import EMDFInpaint
 from app.algorithms.visible_watermark_removal.modules.lama_inpaint import LamaInpaint
 from app.algorithms.visible_watermark_removal.modules.text_detection import detect_text_watermarks
-from app.algorithms.visible_watermark_removal.modules.yolo_detecttion import YOLODetection
-from app.algorithms.private.object_segmentation.image.inference import ObjectSegmentationInference
-from app.algorithms.private.image_edit.general_edit.inference import ImageEditInference
-from app.algorithms.private.image_restoration.inference import ImageRestorationInference
-from app.algorithms.private.object_remove.inference import ObjectRemoveInference
-from app.algorithms.visible_watermark_removal.params_config import ImageWatermarkRemoveConfig, RestorationRemoveConfig, DetectionConfig
+from app.algorithms.private.object_segmentation.inference import create_inference as create_segmentation_inference
+from app.algorithms.private.image_edit.inference import create_inference as create_edit_inference
+from app.algorithms.private.image_restoration.inference import create_inference as create_restoration_inference
+from app.algorithms.private.object_remove.inference import create_inference as create_object_remove_inference
+from app.algorithms.visible_watermark_removal.params_config import ImageWatermarkRemoveConfig, RestorationRemoveConfig, DetectionConfig, SegmentModelPaths
 
 
 class WatermarkSegment():
@@ -24,45 +25,7 @@ class WatermarkSegment():
         self.watermark_ai_detect_pos_boxes = watermark_detect_params.watermark_ai_detect_pos_boxes
         self.watermark_ai_detect_neg_boxes = watermark_detect_params.watermark_ai_detect_neg_boxes
         self.watermark_ai_detect_confidence = watermark_detect_params.watermark_ai_detect_confidence
-
-    def _split_mask_to_regions(self, mask: np.ndarray):
-        num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(mask, 8)
-        regions = []
-        for i in range(1, num_labels):
-            region = (labels == i).astype(np.uint8) * 255
-            regions.append(region)
-        return regions
-
-    def _region_is_rotated(self, region_mask, angle_thresh=10):
-        ys, xs = np.where(region_mask > 0)
-        if len(xs) < 20:
-            return False
-        
-        pts = np.column_stack([xs, ys]).astype(np.float32)
-        (cx, cy), (w, h), angle = cv2.minAreaRect(pts)
-        angle = abs(angle) % 360
-        if angle > 180:
-            angle = 360 - angle
-        angle = min(
-            abs(angle - 0),
-            abs(angle - 90),
-            abs(angle - 180),
-        )
-        return angle > angle_thresh
-
-    def _merge_text_yolo_masks(self, text_mask, yolo_mask):
-        final_mask = np.zeros_like(text_mask)
-        regions = self._split_mask_to_regions(text_mask)
-
-        for region in regions:
-            if self._region_is_rotated(region):
-                merged = region
-            else:
-                merged = cv2.bitwise_or(region, yolo_mask)
-
-            final_mask = cv2.bitwise_or(final_mask, merged)
-
-        return final_mask
+        self.watermark_ai_text_detection_result_mode = watermark_detect_params.watermark_ai_text_detection_result_mode
 
     def segment(
             self, 
@@ -70,46 +33,46 @@ class WatermarkSegment():
             sr_onnx_path: str, 
             pt_onnx_path: str, 
             text_detection_onnx_path: str, 
-            yolo_detection_onnx_path: str, 
             segment_onnx_dir: str,
             **kwargs
         ):
         if self.watermark_ai_detect_method == "text_watermark":
-            mask = detect_text_watermarks(
-                input_path=image_path,
-                limit_side_len = kwargs.get("limit_side_len", 960),
-                limit_type = kwargs.get("limit_type", "max"),
-                det_thresh = kwargs.get("det_thresh", 0.3),
-                det_box_thresh = kwargs.get("det_box_thresh", 0.6),
-                unclip_ratio = kwargs.get("unclip_ratio", 1.5),
-                score_mode = kwargs.get("score_mode", "fast"),
-                det_box_type = kwargs.get("det_box_type", "quad"),
-                onnx_path = text_detection_onnx_path
-            )
-            watermark_detector = YOLODetection()
-            watermark_detector.prepare(
-                confidence=kwargs.get("confidence", 0.03), 
-                iou_threshold=kwargs.get("iou_threshold", 0.2), 
-                onnx_path=yolo_detection_onnx_path
-            )
-            _, output_masks, combined_info = watermark_detector.detect_watermarks(image_path=image_path)
-            if combined_info["num_detections"] > 0:
-                yolo_mask = output_masks[0, 0]              # [H, W]
-                yolo_mask = np.clip(yolo_mask, 0.0, 1.0)
-                yolo_mask = (yolo_mask * 255.0).astype(np.uint8)
-                mask = self._merge_text_yolo_masks(mask, yolo_mask)
-        elif self.watermark_ai_detect_method == "subtitle":
-            mask = detect_text_watermarks(
-                input_path=image_path,
-                limit_side_len = kwargs.get("limit_side_len", 960),
-                limit_type = kwargs.get("limit_type", "max"),
-                det_thresh = kwargs.get("det_thresh", 0.3),
-                det_box_thresh = kwargs.get("det_box_thresh", 0.6),
-                unclip_ratio = kwargs.get("unclip_ratio", 1.5),
-                score_mode = kwargs.get("score_mode", "fast"),
-                det_box_type = kwargs.get("det_box_type", "quad"),
-                onnx_path = text_detection_onnx_path
-            )
+            if self.watermark_ai_text_detection_result_mode == "detection":
+                mask = detect_text_watermarks(
+                    input_path=image_path,
+                    limit_side_len = kwargs.get("limit_side_len", 960),
+                    limit_type = kwargs.get("limit_type", "max"),
+                    det_thresh = kwargs.get("det_thresh", 0.3),
+                    det_box_thresh = kwargs.get("det_box_thresh", 0.6),
+                    unclip_ratio = kwargs.get("unclip_ratio", 1.5),
+                    score_mode = kwargs.get("score_mode", "fast"),
+                    det_box_type = kwargs.get("det_box_type", "quad"),
+                    onnx_path = text_detection_onnx_path
+                )
+            else:
+                text_mask, text_boxes = detect_text_watermarks(
+                    input_path=image_path,
+                    limit_side_len = kwargs.get("limit_side_len", 960),
+                    limit_type = kwargs.get("limit_type", "max"),
+                    det_thresh = kwargs.get("det_thresh", 0.3),
+                    det_box_thresh = kwargs.get("det_box_thresh", 0.6),
+                    unclip_ratio = kwargs.get("unclip_ratio", 1.5),
+                    score_mode = kwargs.get("score_mode", "fast"),
+                    det_box_type = kwargs.get("det_box_type", "quad"),
+                    onnx_path = text_detection_onnx_path,
+                    return_boxes=True,
+                )
+                if text_boxes:
+                    segment_instance = create_segmentation_inference("image", model_dir=segment_onnx_dir, threshold=0.3)
+                    mask = segment_instance.infer(
+                        input_path=image_path,
+                        text=None,
+                        threshold=0.3,
+                        box=text_boxes,
+                        negative_box=None
+                    )
+                else:
+                    mask = text_mask
         elif self.watermark_ai_detect_method == "general_watermark":
             slbr_segment = SLBRSegment()
             slbr_segment.prepare(onnx_path=sr_onnx_path)
@@ -123,7 +86,8 @@ class WatermarkSegment():
 
             mask = np.clip((sl_mask + pt_mask), 0, 255).astype(np.uint8)
         elif self.watermark_ai_detect_method == "semantic_detect":
-            segment_instance = ObjectSegmentationInference(
+            segment_instance = create_segmentation_inference(
+                "image",
                 model_dir=segment_onnx_dir,
                 threshold=float(self.watermark_ai_detect_confidence)
             )
@@ -135,7 +99,8 @@ class WatermarkSegment():
                 negative_box=self.watermark_ai_detect_neg_boxes
             )
         elif self.watermark_ai_detect_method == "space_detect":
-            segment_instance = ObjectSegmentationInference(
+            segment_instance = create_segmentation_inference(
+                "image",
                 model_dir=segment_onnx_dir,
                 threshold=float(self.watermark_ai_detect_confidence)
             )
@@ -164,7 +129,9 @@ class WatermarkInpaint():
             general_edit_onnx_dir="",
             image_restoration_onnx_dir="",
             object_remove_onnx_dir="",
+            precision_edit_onnx_dir="",
             restoration_prompt="",
+            skip_detection_prompt: str | None = None,
             restoration_watermark_type="general",
             model_type="lama",
             dilate_num=2,
@@ -180,27 +147,71 @@ class WatermarkInpaint():
         self.general_edit_onnx_dir = general_edit_onnx_dir
         self.image_restoration_onnx_dir = image_restoration_onnx_dir
         self.object_remove_onnx_dir = object_remove_onnx_dir
+        self.precision_edit_onnx_dir = precision_edit_onnx_dir
         self.restoration_prompt = restoration_prompt
+        self.skip_detection_prompt = skip_detection_prompt
         self.restoration_watermark_type = restoration_watermark_type
 
     def _save_watermark_removed_image(self, image, output_path):
         image = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
         cv2.imwrite(output_path, image)
 
+    def _process_image_with_precision_edit(self, image_path):
+        precision_edit_inpaint = create_edit_inference(
+            "precision_edit",
+            model_dir=self.precision_edit_onnx_dir,
+        )
+        tmp_mask_path = None
+        if self.mask is not None:
+            mask = np.asarray(self.mask)
+            if mask.ndim != 2:
+                raise ValueError(f"Precision edit mask must be a 2D array, got shape {mask.shape}")
+            mask = ((mask > 0) * 255).astype(np.uint8)
+            cache_dir = cfg.get(cfg.cachePath)
+            mask_cache_dir = os.path.join(cache_dir, "tmpdir")
+            os.makedirs(mask_cache_dir, exist_ok=True)
+            mask_fd, tmp_mask_path = tempfile.mkstemp(prefix="precision_edit_mask_", suffix=".png", dir=mask_cache_dir)
+            os.close(mask_fd)
+            if not cv2.imwrite(tmp_mask_path, mask):
+                os.unlink(tmp_mask_path)
+                raise OSError(f"Cannot write temporary mask: {tmp_mask_path}")
+            default_prompt = "Remove the watermark located within the white mask region of <image2> from <image1>, " \
+            "including any associated shadows or reflections. " \
+            "Reconstruct and inpaint the masked region seamlessly to match the surrounding background material and lighting, " \
+            "leaving all unmasked areas completely untouched."
+        result = precision_edit_inpaint.infer(
+            prompt=self.skip_detection_prompt if self.skip_detection_prompt is not None else default_prompt,
+            reference_paths=[image_path] if tmp_mask_path is None else [image_path, tmp_mask_path],
+        )
+        if tmp_mask_path is not None:
+            os.unlink(tmp_mask_path)
+        return result
+
     def _process_image_with_general_edit(self, image_path):
-        general_edit_inpaint = ImageEditInference(
+        general_edit_inpaint = create_edit_inference(
+            "general_edit",
             model_dir=self.general_edit_onnx_dir,
             dilate_num=self.dilate_num
         )
+        if self.skip_detection_prompt is None:
+            prompt = ""
+            task_type = "watermark_remove"
+        else:
+            prompt = self.skip_detection_prompt
+            task_type = "general_edit"
         result = general_edit_inpaint.infer(
-            input_path=image_path, 
+            prompt=prompt,
+            reference_paths=[image_path],
             mask=self.mask,
-            task_type="watermark_remove"
+            task_type=task_type
         )
         return result
 
     def _process_image_with_image_restoration(self, image_path):
-        image_restoration_inpaint = ImageRestorationInference(model_dir=self.image_restoration_onnx_dir)
+        image_restoration_inpaint = create_restoration_inference(
+            "image_restoration",
+            model_dir=self.image_restoration_onnx_dir,
+        )
         result = image_restoration_inpaint.infer(
             prompt=self.restoration_prompt,
             input_path=image_path,
@@ -210,7 +221,8 @@ class WatermarkInpaint():
         return result  # [H, W, 3] 0~255 uint8 RGB
 
     def _process_image_with_object_removal(self, image_path):
-        object_remove_inpaint = ObjectRemoveInference(
+        object_remove_inpaint = create_object_remove_inference(
+            "image",
             model_dir=self.object_remove_onnx_dir,
             dilate_num=self.dilate_num,
         )
@@ -318,6 +330,8 @@ class WatermarkInpaint():
             img = self._process_image_with_image_restoration(image_path=image_path)
         elif self.model_type == "object_removal":
             img = self._process_image_with_object_removal(image_path=image_path)
+        elif self.model_type == "precision_edit":
+            img = self._process_image_with_precision_edit(image_path=image_path)
         else:
             raise Exception(f"not support {self.model_type}")
         
@@ -353,35 +367,101 @@ class ImageWatermarkRemove():
         mask = ((mask > 0) * 255).astype(np.uint8)
         return mask
 
+    @staticmethod
+    def _get_tile_bounds(width: int, height: int, max_side: int = 1536):
+        columns = max(1, (width + max_side - 1) // max_side)
+        rows = max(1, (height + max_side - 1) // max_side)
+        return [
+            (column * width // columns, row * height // rows, (column + 1) * width // columns, (row + 1) * height // rows)
+            for row in range(rows)
+            for column in range(columns)
+        ]
+
+    def _detect_mask(self, image_path, segment_config: SegmentModelPaths, detection: DetectionConfig, kwargs):
+        mask = WatermarkSegment(detection).segment(
+            image_path=image_path,
+            sr_onnx_path=segment_config.sr_segment_onnx_path,
+            pt_onnx_path=segment_config.pt_segment_onnx_path,
+            text_detection_onnx_path=segment_config.text_detection_onnx_path,
+            segment_onnx_dir=segment_config.segment_onnx_dir,
+            **detection.to_segment_kwargs(),
+            **kwargs,
+        )
+        return mask
+
+    def _detect_full_image_mask(self, image_path, segment_config: SegmentModelPaths, detection: DetectionConfig, kwargs):
+        image = cv2.imread(image_path)
+        if image is None:
+            raise ValueError(f"Cannot read image: {image_path}")
+        height, width = image.shape[:2]
+        tile_bounds = self._get_tile_bounds(width, height)
+        if len(tile_bounds) == 1 or not detection.enable_high_res_title_detect:
+            mask = self._detect_mask(image_path, segment_config, detection, kwargs)
+        else:
+            mask = np.zeros((height, width), dtype=np.uint8)
+            with tempfile.TemporaryDirectory(prefix="watermark_detect_") as temp_dir:
+                for index, (x1, y1, x2, y2) in enumerate(tile_bounds):
+                    tile_image_path = os.path.join(temp_dir, f"tile_{index}.png")
+                    if not cv2.imwrite(tile_image_path, image[y1:y2, x1:x2]):
+                        raise OSError(f"Cannot write temporary image: {tile_image_path}")
+                    tile_mask = self._detect_mask(tile_image_path, segment_config, detection, kwargs)
+                    expected_shape = (y2 - y1, x2 - x1)
+                    if tile_mask.shape != expected_shape:
+                        raise ValueError(f"Detected mask dimensions {tile_mask.shape[::-1]} do not match tile dimensions {(x2 - x1, y2 - y1)}")
+                    mask[y1:y2, x1:x2] = tile_mask
+        if detection.watermark_ai_detect_pos_boxes:
+            mask_image = np.zeros((height, width), dtype=np.uint8)
+            for xmin, ymin, xmax, ymax in detection.watermark_ai_detect_pos_boxes:
+                mask_image[ymin:ymax, xmin:xmax] = mask[ymin:ymax, xmin:xmax]
+            mask = mask_image
+        return mask
+
+    def _inpaint_tiles(self,
+        output_path: str,
+        image: np.ndarray,
+        tile_bounds: list[tuple[int, int, int, int]],
+        inpaint_kwargs: dict,
+        mask: np.ndarray | None = None,
+    ):
+        height, width = image.shape[:2]
+        if mask is not None and mask.shape != (height, width):
+            raise ValueError(f"Mask dimensions {mask.shape[::-1]} do not match image dimensions {(width, height)}")
+        result = image.copy()
+        with tempfile.TemporaryDirectory(prefix="watermark_inpaint_") as temp_dir:
+            for index, (x1, y1, x2, y2) in enumerate(tile_bounds):
+                tile_mask = mask[y1:y2, x1:x2] if mask is not None else None
+                if tile_mask is not None and not np.any(tile_mask):
+                    continue
+                tile_image_path = os.path.join(temp_dir, f"tile_{index}.png")
+                tile_output_path = os.path.join(temp_dir, f"output_{index}.png")
+                if not cv2.imwrite(tile_image_path, image[y1:y2, x1:x2]):
+                    raise OSError(f"Cannot write temporary image: {tile_image_path}")
+                tile_inpaint_kwargs = dict(inpaint_kwargs)
+                if tile_mask is not None:
+                    tile_inpaint_kwargs["mask"] = tile_mask
+                WatermarkInpaint(**tile_inpaint_kwargs).inpaint(image_path=tile_image_path, output_path=tile_output_path)
+                tile_result = cv2.imread(tile_output_path, cv2.IMREAD_UNCHANGED)
+                expected_shape = (y2 - y1, x2 - x1)
+                if tile_result is None or tile_result.shape[:2] != expected_shape:
+                    raise ValueError(f"Processed tile dimensions do not match expected dimensions {expected_shape}")
+                result[y1:y2, x1:x2] = tile_result[:, :, :3]
+        if not cv2.imwrite(output_path, result):
+            raise OSError(f"Cannot write output image: {output_path}")
+
     def run(self, image_path: str, output_path: str, config: ImageWatermarkRemoveConfig, **kwargs):
         seg = config.segment
         inp = config.inpaint
         det = config.detection
         msk = config.mask
         rt = config.runtime
+        enable_high_res_title = config.enable_high_res_title
 
         progress_cb = rt.progress_cb
         if progress_cb is not None:
             progress_cb("MaskStart", "")
 
         if not msk.mask_path:
-            mask = WatermarkSegment(det).segment(
-                image_path=image_path,
-                sr_onnx_path=seg.sr_segment_onnx_path,
-                pt_onnx_path=seg.pt_segment_onnx_path,
-                text_detection_onnx_path=seg.text_detection_onnx_path,
-                yolo_detection_onnx_path=seg.yolo_detection_onnx_path,
-                segment_onnx_dir=seg.segment_onnx_dir,
-                **det.to_segment_kwargs(),
-                **kwargs,
-            )
-            if det.watermark_ai_detect_pos_boxes:
-                h, w = mask.shape
-                mask_image = np.zeros((h, w), dtype=np.uint8)
-                for bbox in det.watermark_ai_detect_pos_boxes:
-                    xmin, ymin, xmax, ymax = bbox
-                    mask_image[ymin:ymax, xmin:xmax] = mask[ymin:ymax, xmin:xmax]
-                mask = mask_image
+            mask = self._detect_full_image_mask(image_path, seg, det, kwargs)
         else:
             mask = self._read_mask(mask_path=msk.mask_path)
 
@@ -402,8 +482,7 @@ class ImageWatermarkRemove():
             )
             progress_cb("MaskCompleted", mask_tmp_path)
 
-        image_inpainting = WatermarkInpaint(
-            mask=mask,
+        inpaint_kwargs = dict(
             pt_inpaint_onnx_path=inp.pt_inpaint_onnx_path,
             cf_onnx_path=inp.cf_onnx_path,
             lama_onnx_path=inp.lama_onnx_path,
@@ -411,10 +490,19 @@ class ImageWatermarkRemove():
             grig_onnx_path=inp.grig_onnx_path,
             general_edit_onnx_dir=inp.general_edit_onnx_dir,
             object_remove_onnx_dir=inp.object_remove_onnx_dir,
+            precision_edit_onnx_dir=inp.precision_edit_onnx_dir,
             model_type=msk.refine_type,
             dilate_num=msk.dilate_num,
         )
-        image_inpainting.inpaint(image_path=image_path, output_path=output_path)
+        image = cv2.imread(image_path)
+        if image is None:
+            raise ValueError(f"Cannot read image: {image_path}")
+        height, width = image.shape[:2]
+        tile_bounds = self._get_tile_bounds(width, height)
+        if len(tile_bounds) > 1 and enable_high_res_title:
+            self._inpaint_tiles(output_path, image, tile_bounds, inpaint_kwargs, mask)
+        else:
+            WatermarkInpaint(mask=mask, **inpaint_kwargs).inpaint(image_path=image_path, output_path=output_path)
         if progress_cb is not None:
             progress_cb("WaterRemoved", "")
 
@@ -425,12 +513,23 @@ class ImageWatermarkRemove():
         if progress_cb is not None:
             progress_cb("WaterRemoveStart", "")
 
-        image_inpainting = WatermarkInpaint(
+        inpaint_kwargs = dict(
             image_restoration_onnx_dir=config.restoration.image_restoration_onnx_dir,
+            general_edit_onnx_dir=config.restoration.general_edit_onnx_dir,
+            precision_edit_onnx_dir=config.restoration.precision_edit_onnx_dir,
             restoration_prompt=params.restoration_prompt,
+            skip_detection_prompt=params.skip_detection_prompt,
             restoration_watermark_type=params.restoration_watermark_type,
             model_type=params.refine_type,
         )
-        image_inpainting.inpaint(image_path=image_path, output_path=output_path)
+        image = cv2.imread(image_path)
+        if image is None:
+            raise ValueError(f"Cannot read image: {image_path}")
+        height, width = image.shape[:2]
+        tile_bounds = self._get_tile_bounds(width, height)
+        if len(tile_bounds) > 1 and config.enable_high_res_title:
+            self._inpaint_tiles(output_path, image, tile_bounds, inpaint_kwargs)
+        else:
+            WatermarkInpaint(**inpaint_kwargs).inpaint(image_path=image_path, output_path=output_path)
         if progress_cb is not None:
             progress_cb("WaterRemoved", "")

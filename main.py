@@ -3,6 +3,16 @@ import sys
 workdir = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(workdir)
 
+if __name__ == "__main__":
+    # A fresh UI process (also after “restart to apply”) must decide again instead of
+    # inheriting the acceleration choice of the process that launched it.
+    os.environ.pop("POWERTOOLS_ACCEL_BACKEND", None)
+    os.environ.pop("POWERTOOLS_ACCEL_PROBE", None)
+
+# Must run before anything imports onnxruntime (task workers re-import this module when spawned).
+from app.hal.bootstrap import bootstrap as hal_bootstrap  # noqa: E402
+hal_bootstrap()
+
 os.environ["QT_LOGGING_RULES"] = "qt.multimedia.*=false"
 
 from PySide6.QtWidgets import QApplication
@@ -24,6 +34,8 @@ def main():
     logger = log_manager.get_logger(name="UI")
     log_unhandled_exceptions(logger=logger)
     logger.info("Start PowerTools...")
+    accel = hal_bootstrap()
+    logger.info(f"Acceleration card: {accel.card} ({accel.get('reason')})")
     
     # Update font families before starting the application
     try:

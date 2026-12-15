@@ -24,7 +24,10 @@ from app.algorithms.visible_watermark_removal.params_config import (
     VideoWatermarkRemoveConfig,
 )
 from dataclasses import dataclass, field, asdict
+from app.ui.common.model_capabilities import effective_execution_mode, ModelExecutionMode
 
+
+DEFAULT_SKIP_DETECTION_PROMPT = "Remove all logo, watermark, subtitle, printed text."
 
 
 @dataclass
@@ -63,6 +66,8 @@ class _DetectParams:
     watermark_ai_detect_pos_boxes: list = field(default_factory=list)
     watermark_ai_detect_neg_boxes: list = field(default_factory=list)
     watermark_ai_detect_confidence: float = 0.3
+    watermark_ai_text_detection_result_mode: str = "segment"
+    enable_high_res_title_detect: bool = False
     video_watermark_tracking_data: VideoTrackingParams = field(default_factory=VideoTrackingParams)
 
 
@@ -76,7 +81,12 @@ class _ModelParams:
     # restoration 模型参数
     restoration_watermark_type: str = "general"
     restoration_prompt: str = ""
+    # 免检测模式下的端到端修复提示词
+    skip_detection_prompt: str = DEFAULT_SKIP_DETECTION_PROMPT
     video_watermark_ai_detect_frame_range: list = field(default_factory=lambda: [1, 2**31 - 1])
+    enable_high_res_title: bool = False
+    # 是否跳过水印检测，直接由端到端模型理解并重绘水印
+    skip_watermark_detection: bool = False
 
 
 @dataclass
@@ -93,8 +103,8 @@ class WatermarkRemoveUIParams:
             return "请设置文件保存位置"
         if not self.model.model_name:
             return "请选择水印移除算法"
-        if self.model.model_name in ["image_restoration"]:
-            # 文档图片模型不需要检测流程
+        execution_mode = effective_execution_mode(self.model.model_name, skip_detection=self.model.skip_watermark_detection)
+        if execution_mode == ModelExecutionMode.END_TO_END:
             return ""
         if self.detect.watermark_detect_type == "manual_detect":
             return ""
@@ -144,6 +154,7 @@ class WatermarkRemoveWork(BaseWorker):
         onnx_model_dir = os.path.join(self.deps_path, _resolve_hardware_variant(), "visible_watermark_removal")
         segment_model_dir = os.path.join(self.deps_path, _resolve_hardware_variant(), "object_segmentation")
         general_edit_dir = os.path.join(self.deps_path, _resolve_hardware_variant(), "image_edit", "general_edit")
+        precision_edit_dir = os.path.join(self.deps_path, _resolve_hardware_variant(), "image_edit", "precision_edit")
         image_restoration_dir = os.path.join(self.deps_path, _resolve_hardware_variant(), "image_restoration", "general_restoration")
         object_remove_dir = os.path.join(self.deps_path, _resolve_hardware_variant(), "image_edit", "object_remove")
         if p._feature_name_ is not None:
@@ -155,7 +166,6 @@ class WatermarkRemoveWork(BaseWorker):
             sr_segment_onnx_path=os.path.join(onnx_model_dir, "sr_segment.encmodel"),
             pt_segment_onnx_path=os.path.join(onnx_model_dir, "pt_segment.encmodel"),
             text_detection_onnx_path=os.path.join(onnx_model_dir, "pp_ocr_det.encmodel"),
-            yolo_detection_onnx_path=os.path.join(onnx_model_dir, "yolo.encmodel"),
             segment_onnx_dir=segment_model_dir,
         )
         inpaint_paths = InpaintModelPaths(
@@ -166,6 +176,7 @@ class WatermarkRemoveWork(BaseWorker):
             grig_onnx_path=os.path.join(onnx_model_dir, "grig_inpaint.encmodel"),
             general_edit_onnx_dir=general_edit_dir,
             object_remove_onnx_dir=object_remove_dir,
+            precision_edit_onnx_dir=precision_edit_dir,
         )
         detect = p.detect
         tracking_data = detect.video_watermark_tracking_data
@@ -175,6 +186,8 @@ class WatermarkRemoveWork(BaseWorker):
             watermark_ai_detect_pos_boxes=detect.watermark_ai_detect_pos_boxes,
             watermark_ai_detect_neg_boxes=detect.watermark_ai_detect_neg_boxes,
             watermark_ai_detect_confidence=detect.watermark_ai_detect_confidence,
+            watermark_ai_text_detection_result_mode=detect.watermark_ai_text_detection_result_mode,
+            enable_high_res_title_detect=detect.enable_high_res_title_detect
         )
         runtime_cfg = RuntimeConfig(
             progress_cb=progress_cb,
@@ -184,8 +197,9 @@ class WatermarkRemoveWork(BaseWorker):
         )
         tracking_dict = asdict(tracking_data)
 
+        execution_mode = effective_execution_mode(p.model.model_name, skip_detection=p.model.skip_watermark_detection)
         if file_type == "image":
-            if p.model.model_name not in ["image_restoration"]:
+            if execution_mode == ModelExecutionMode.DETECT_AND_REPAIR:
                 image_cfg = ImageWatermarkRemoveConfig(
                     segment=segment_paths,
                     inpaint=inpaint_paths,
@@ -195,22 +209,29 @@ class WatermarkRemoveWork(BaseWorker):
                         refine_type=p.model.model_name,
                         dilate_num=int(p.model.mask_dilate),
                     ),
+                    enable_high_res_title=p.model.enable_high_res_title,
                     runtime=runtime_cfg,
                 )
                 self._get_image_instance().run(input_path, output_file, config=image_cfg)
             else:
                 restoration_cfg = RestorationRemoveConfig(
-                    restoration=RestorationModelPaths(image_restoration_onnx_dir=image_restoration_dir),
+                    restoration=RestorationModelPaths(
+                        image_restoration_onnx_dir=image_restoration_dir,
+                        general_edit_onnx_dir=general_edit_dir,
+                        precision_edit_onnx_dir=precision_edit_dir,
+                    ),
                     params=RestorationConfig(
                         refine_type=p.model.model_name,
                         restoration_prompt=p.model.restoration_prompt,
+                        skip_detection_prompt=(p.model.skip_detection_prompt if p.model.skip_watermark_detection else None),
                         restoration_watermark_type=p.model.restoration_watermark_type,
                     ),
                     runtime=runtime_cfg,
+                    enable_high_res_title=p.model.enable_high_res_title,
                 )
                 self._get_image_instance().run_without_mask(input_path, output_file, config=restoration_cfg)
         elif p.model.model_name != "video_engine":
-            if p.model.model_name not in ["image_restoration"]:
+            if execution_mode == ModelExecutionMode.DETECT_AND_REPAIR:
                 ppt_onnx_basedir = os.path.join(self.deps_path, _resolve_hardware_variant(), "video_inpainting", "ppt")
                 tacker_onnx_dir = os.path.join(self.deps_path, _resolve_hardware_variant(), "tracker")
                 video_object_removal_model_dir = os.path.join(self.deps_path, _resolve_hardware_variant(), "video_inpainting", "video_object_removal")
@@ -249,10 +270,15 @@ class WatermarkRemoveWork(BaseWorker):
                 self._get_video_instance().process_video(input_path, output_file, config=video_cfg)
             else:
                 restoration_cfg = RestorationRemoveConfig(
-                    restoration=RestorationModelPaths(image_restoration_onnx_dir=image_restoration_dir),
+                    restoration=RestorationModelPaths(
+                        image_restoration_onnx_dir=image_restoration_dir,
+                        general_edit_onnx_dir=general_edit_dir,
+                        precision_edit_onnx_dir=precision_edit_dir,
+                    ),
                     params=RestorationConfig(
                         refine_type=p.model.model_name,
                         restoration_prompt=p.model.restoration_prompt,
+                        skip_detection_prompt=p.model.skip_detection_prompt if p.model.skip_watermark_detection else None,
                         restoration_watermark_type=p.model.restoration_watermark_type,
                         video_watermark_ai_detect_frame_range=p.model.video_watermark_ai_detect_frame_range
                     ),
@@ -262,6 +288,7 @@ class WatermarkRemoveWork(BaseWorker):
                         should_cancel=cancel_requested,
                         callback_func=None,
                     ),
+                    enable_high_res_title=p.model.enable_high_res_title,
                 )
                 self._get_video_instance().process_video_without_mask(input_path, output_file, config=restoration_cfg)
         else:

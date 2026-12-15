@@ -12,7 +12,8 @@ class InpaintModelPaths:
     emdf_onnx_path: str
     grig_onnx_path: str
     general_edit_onnx_dir: str
-    object_remove_onnx_dir: str = ""
+    object_remove_onnx_dir: str = "",
+    precision_edit_onnx_dir: str = "",
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,7 +21,6 @@ class SegmentModelPaths:
     sr_segment_onnx_path: str
     pt_segment_onnx_path: str
     text_detection_onnx_path: str
-    yolo_detection_onnx_path: str
     segment_onnx_dir: str
 
 
@@ -35,6 +35,8 @@ class VideoExtraModelPaths:
 @dataclass(frozen=True, slots=True)
 class RestorationModelPaths:
     image_restoration_onnx_dir: str
+    general_edit_onnx_dir: str = "",
+    precision_edit_onnx_dir: str = "",
 
 @dataclass(frozen=True, slots=True)
 class VideoEngineModelPaths:
@@ -47,13 +49,14 @@ class DetectionConfig:
         "semantic_detect",
         "space_detect",
         "text_watermark", 
-        "subtitle", 
         "general_watermark"
     ] = "semantic_detect"
     watermark_ai_detect_prompt: str = "watermark"
     watermark_ai_detect_pos_boxes: list = field(default_factory=list)
     watermark_ai_detect_neg_boxes: list = field(default_factory=list)
     watermark_ai_detect_confidence: float = 0.3
+    watermark_ai_text_detection_result_mode: Literal["segment", "detection"] = "segment"
+    enable_high_res_title_detect: bool = False
 
     # OCR 检测超参
     ocr_limit_side_len: int = 960
@@ -64,10 +67,6 @@ class DetectionConfig:
     ocr_score_mode: str = "fast"
     ocr_det_box_type: str = "quad"
 
-    # YOLO 检测超参
-    yolo_confidence: float = 0.03
-    yolo_iou_threshold: float = 0.2
-
     def to_segment_kwargs(self) -> dict[str, Any]:
         return {
             "limit_side_len": self.ocr_limit_side_len,
@@ -77,8 +76,6 @@ class DetectionConfig:
             "unclip_ratio": self.ocr_unclip_ratio,
             "score_mode": self.ocr_score_mode,
             "det_box_type": self.ocr_det_box_type,
-            "confidence": self.yolo_confidence,
-            "iou_threshold": self.yolo_iou_threshold,
         }
 
 @dataclass(slots=True)
@@ -109,6 +106,7 @@ class VideoModelConfig:
 class RestorationConfig:
     refine_type: str = "image_restoration"
     restoration_prompt: str = ""
+    skip_detection_prompt: str | None = None
     restoration_watermark_type: str = "general"
     video_watermark_ai_detect_frame_range: list = field(default_factory=lambda: [1, 2**31 - 1])
 
@@ -138,6 +136,7 @@ class ImageWatermarkRemoveConfig:
     detection: DetectionConfig = field(default_factory=DetectionConfig)
     mask: MaskConfig = field(default_factory=MaskConfig)
     runtime: RuntimeConfig = field(default_factory=RuntimeConfig)
+    enable_high_res_title: bool = False
 
 
 @dataclass(slots=True)
@@ -167,6 +166,7 @@ class RestorationRemoveConfig:
     restoration: RestorationModelPaths
     params: RestorationConfig = field(default_factory=RestorationConfig)
     runtime: RuntimeConfig = field(default_factory=RuntimeConfig)
+    enable_high_res_title: bool = False
 
 
 def get_ppt_onnx_path(ppt_onnx_basedir: str):

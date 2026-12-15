@@ -11,6 +11,7 @@ from app.workers.ocr_work import OCRUIParams
 from app.workers.image_restoration_work import ImageRestorationUIParams
 from app.workers.image_edit_work import ImageEditUIParams
 from app.workers.blind_watermark_remove_work import BlindWatermarkRemoveUIParams
+from app.ui.common.model_capabilities import effective_execution_mode, ModelExecutionMode
 
 
 class TaskInfoMessageBox(MessageBoxBase):
@@ -67,7 +68,6 @@ class TaskInfoMessageBox(MessageBoxBase):
             "manual_detect":    "手工标注",
             "semantic_detect":  "语义检测",
             "space_detect":     "框选区域",
-            "subtitle":         "字幕",
             "text_watermark":   "文字水印",
             "general_watermark":"通用检测",
             "static_watermark": "静态水印",
@@ -83,11 +83,19 @@ class TaskInfoMessageBox(MessageBoxBase):
             "lama":             "自然保守",
             "coordfill":        "快速填充",
             "video_engine":     "关键帧擦除",
-            "ppt":              "时序擦除"
+            "ppt":              "时序擦除",
+            "stable_video_remove": "稳固擦除"
         }
         layout.addWidget(self._section_input(p.io.input_path))
-        params = [(self.tr("水印检测方式"), value_map.get(p.detect.watermark_detect_type, p.detect.watermark_detect_type))]
-        if p.detect.watermark_detect_type == "manual_detect":
+
+        execution_mode = effective_execution_mode(p.model.model_name, skip_detection=p.model.skip_watermark_detection)
+        end_to_end = execution_mode == ModelExecutionMode.END_TO_END
+        params = [(self.tr("免水印检测模式"), self.tr("开启") if p.model.skip_watermark_detection else self.tr("关闭"))]
+        if not end_to_end:
+            params.append((self.tr("水印检测方式"), value_map.get(p.detect.watermark_detect_type, p.detect.watermark_detect_type)))
+        if end_to_end:
+            pass
+        elif p.detect.watermark_detect_type == "manual_detect":
             if p.detect.manual_watermark_mask_path:
                 params.append((self.tr("手工 Mask"), p.detect.manual_watermark_mask_path))
         else:
@@ -119,14 +127,26 @@ class TaskInfoMessageBox(MessageBoxBase):
                         params.append((self.tr("负检测框 (保留)"), p.detect.watermark_ai_detect_neg_boxes))
                     if p.detect.watermark_ai_detect_pos_boxes:
                         params.append((self.tr("正检测框 (去除)"), p.detect.watermark_ai_detect_pos_boxes))
+                elif p.detect.watermark_ai_detect_method == "text_watermark":
+                    result_mode = "分割模式" if p.detect.watermark_ai_text_detection_result_mode == "segment" else "检测模式"
+                    params.append((self.tr("检测结果模式"), self.tr(result_mode)))
                 else:
                     if p.detect.watermark_ai_detect_pos_boxes:
                         params.append((self.tr("正检测框 (去除)"), p.detect.watermark_ai_detect_pos_boxes))
+                params.append((self.tr("大图精细模式"), str(p.detect.enable_high_res_title_detect)))
         params.append((self.tr("模型"), value_map.get(p.model.model_name, p.model.model_name)))
         if p.model.model_name == "image_restoration":
             params.append((self.tr("水印类型"), p.model.restoration_watermark_type))
             if p.model.restoration_prompt:
                 params.append((self.tr("自定义提示词"), p.model.restoration_prompt))
+        elif p.model.model_name in ["general_edit", "object_removal"]:
+            params.append((self.tr("高质量修复"), str(p.model.enable_high_res_title)))
+            if execution_mode == ModelExecutionMode.DETECT_AND_REPAIR:
+                params.append((self.tr("Mask 扩张系数"), str(p.model.mask_dilate)))
+        elif p.model.model_name in ["stable_video_remove"]:
+            params.append((self.tr("非水印区域保留原画质"), str(p.model.paste_back)))
+            params.append((self.tr("低内存模式"),   str(p.model.low_memory)))
+            params.append((self.tr("水印移除速度"),   "快速" if p.model.infer_step == 2 else "标准" if p.model.infer_step == 4 else "高质量"))
         else:
             params.append((self.tr("Mask 扩张系数"),   str(p.model.mask_dilate)))
 
@@ -205,6 +225,7 @@ class TaskInfoMessageBox(MessageBoxBase):
             (self.tr("去除模型"),     model_map.get(p.model.model_name, p.model.model_name)),
             (self.tr("颜色修复"),     self.tr("开") if p.settings.use_color_fix else self.tr("关")),
             (self.tr("高质量输出"),   self.tr("开") if p.settings.high_quality_output else self.tr("关")),
+            (self.tr("切分子图处理"), self.tr("开") if p.settings.use_tiling else self.tr("关")),
         ]
         if p.settings.reserve_region:
             r = p.settings.reserve_region
@@ -214,15 +235,14 @@ class TaskInfoMessageBox(MessageBoxBase):
 
     def _build_image_edit(self, layout: QVBoxLayout):
         p: ImageEditUIParams = self._p
-        model_map = {"general_edit": "智能重绘"}
-        if p.io.input_path:
-            layout.addWidget(self._section_input(p.io.input_path))
+        model_map = {"precision_edit": "精细编辑", "general_edit": "通用编辑"}
+        if p.task.reference_paths:
+            layout.addWidget(self._section_inputs(p.task.reference_paths))
         params = [
             (self.tr("编辑模型"),  model_map.get(p.model.model_name, p.model.model_name)),
             (self.tr("提示词"),    p.task.prompt),
+            (self.tr("画面比例"), p.task.aspect_ratio),
         ]
-        if p.task.mask_boxes:
-            params.append((self.tr("编辑区域"), self.tr("{0} 个区域").format(len(p.task.mask_boxes))))
         layout.addWidget(self._section_params(self.tr("⚙️ 图像编辑参数"), params))
         layout.addWidget(self._section_output(p.io.output_path))
 
@@ -263,6 +283,29 @@ class TaskInfoMessageBox(MessageBoxBase):
         sec.layout().addWidget(self._path_label(path))
         return sec
 
+    def _section_inputs(self, paths: list[str]) -> QFrame:
+        sec = self._make_section(self.tr("📁 输入文件路径"))
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setStyleSheet("""
+            QScrollArea {
+                background-color: transparent;
+                border: none;
+            }
+        """)
+        content = QFrame()
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(8)
+        for path in paths:
+            content_layout.addWidget(self._path_label(path))
+        content_layout.addStretch()
+        scroll.setWidget(content)
+        if len(paths) > 1:
+            scroll.setFixedHeight(120)
+        sec.layout().addWidget(scroll)
+        return sec
+
     def _section_output(self, path: str, fmt: str = "") -> QFrame:
         sec = self._make_section(self.tr("💾 输出保存设置"))
         sec.layout().addWidget(self._path_label(path, header=self.tr("输出位置：")))
@@ -273,7 +316,7 @@ class TaskInfoMessageBox(MessageBoxBase):
     def _section_params(self, title: str, params: list[tuple[str, str]]) -> QFrame:
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        # scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setStyleSheet("""QScrollArea { background-color: #f5f5f5; border: none; border-radius: 12px; }""")
 
         sec = self._make_section(title)

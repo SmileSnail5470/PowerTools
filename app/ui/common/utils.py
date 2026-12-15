@@ -1,7 +1,4 @@
 import os
-import sys
-import subprocess
-import onnxruntime as ort
 from PySide6.QtCore import QObject
 from app.ui.common.config import cfg
 
@@ -21,41 +18,11 @@ def get_file_type(input_file: str):
     
 
 def verify_gpu_environment():
-    if sys.platform != "win32":
-        return "CPU 运行", ""
-    if not _has_cuda_gpu():
-        return "CPU 运行", ""
     try:
-        ort.preload_dlls(directory="")
-        ppt_onnx_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "license", "fusion.onnx")
-        if not os.path.exists(ppt_onnx_path):
-            ppt_onnx_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "library", "fusion.onnx")
-        session = ort.InferenceSession(ppt_onnx_path, providers=['CUDAExecutionProvider'])
-        providers = session.get_providers()
-        if "CUDAExecutionProvider" in providers:
-            return "GPU 运行", _get_gpu_hardware_name()
-        else:
-            return "CPU 运行", ""
+        from app.hal.runtime import get_runtime
+        return get_runtime().status()
     except Exception:
         return "CPU 运行", ""
-    
-def _has_cuda_gpu():
-    if sys.platform != "win32":
-        return False
-    cuda_path = r"C:\Program Files\NVIDIA Corporation"
-    if os.path.exists(cuda_path):
-        return True
-    return False
-
-def _get_gpu_hardware_name() -> str:
-    try:
-        kwargs = {}
-        if sys.platform == "win32":
-            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
-        result = subprocess.check_output(['nvidia-smi', '--query-gpu=name', '--format=csv,noheader'],  encoding='utf-8', **kwargs)
-        return result.strip().split('\n')[0]
-    except:
-        return "NVIDIA GPU"
 
 
 class BackendInfoCacheManager(QObject):
@@ -71,11 +38,6 @@ class BackendInfoCacheManager(QObject):
         self.get()
 
     def get(self, key: str = "backend_info"):
-        hw_type = cfg.get(cfg.hardwareOptimizationType)
-        if hw_type == "CPU":
-            return "CPU 运行", ""
-        if hw_type == "GPU":
-            return "GPU 运行", ""
         if key in self._cache:
             return self._cache[key]
         if key not in self._cache:

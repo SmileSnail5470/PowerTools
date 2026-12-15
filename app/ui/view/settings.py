@@ -8,13 +8,18 @@ import subprocess
 import sys
 import tarfile
 import zipfile
-from PySide6.QtCore import Qt, Signal, QRunnable, QObject, QPropertyAnimation, QEasingCurve
+import xml.etree.ElementTree as ET
+import requests
+from typing import Optional
+from urllib.parse import unquote, urlparse
+from packaging.version import InvalidVersion, Version
+from PySide6.QtCore import Qt, Signal, Slot, QRunnable, QObject, QPropertyAnimation, QEasingCurve, QThreadPool, QUrl
 from PySide6.QtWidgets import(
-    QHBoxLayout, QWidget, QVBoxLayout, QLabel, QFrame, QLineEdit, QPushButton, QFileDialog,
+    QHBoxLayout, QGridLayout, QWidget, QVBoxLayout, QLabel, QFrame, QLineEdit, QPushButton, QFileDialog,
     QSizePolicy, QDialog, QProgressBar, QTextEdit, QButtonGroup
 )
-from PySide6.QtGui import QFont, QPainter, QPen, QColor
-from huggingface_hub import snapshot_download
+from PySide6.QtGui import QFont, QPainter, QPen, QColor, QDesktopServices
+from huggingface_hub import hf_hub_download, snapshot_download
 from tqdm.auto import tqdm
 
 from app.ui.library.qfluentwidgets import(
@@ -27,28 +32,46 @@ from app.ui.widgets.toggle_switch_widget import ToggleSwitch
 from app.ui.library.qframelesswindow.titlebar import CloseButton
 from app.ui.common.config import cfg, Language
 from app.ui.common.ai_capabilities import (
-    AI_CAPABILITIES, MEDIA_TYPES, MEDIA_LABELS, capability_dirs, default_media_types, estimate_size
+    AI_CAPABILITIES, MEDIA_TYPES, MEDIA_LABELS, MODEL_FILE_REQUIREMENTS,
+    capability_dirs, default_media_types, estimate_size, model_presentation
 )
 from app.controllers.task_manager import InternalTaskManager
 from app.ui.common.utils import global_backend_info_cache
+from app.ui.view.accel_settings import AccelSettingsGroup
 from app.utils.logger import get_log_manager
 from app.utils.logger.decorators import log_exception, log_function_call
+from version import VERSION
 
 
 def detect_gpu_available() -> bool:
-    status, _ = global_backend_info_cache.get()
-    return "GPU" in status
+    try:
+        from app.hal.runtime import get_runtime
+        return get_runtime().model_variant() == "gpu"
+    except Exception:
+        status, _ = global_backend_info_cache.get()
+        return "GPU" in status
 
 
 HF_REPO_ID = "SmailSnail/PowerToolsEnc"
 HF_MIRROR_ENDPOINT = "https://hf-mirror.com"
 HF_VARIANT_DIRS = {"cpu": "CPU", "gpu": "GPU"}
+GITHUB_RELEASES_API_URL = "https://api.github.com/repos/SmileSnail5470/PowerTools/releases/latest"
+GITHUB_RELEASES_URL = "https://github.com/SmileSnail5470/PowerTools/releases"
+GITHUB_RELEASES_ATOM_URL = "https://github.com/SmileSnail5470/PowerTools/releases.atom"
+QUARK_RELEASES_URL = "https://pan.quark.cn/s/82baadea041e"
 
 
 def model_dir_path(deps_path: str, variant: str, model_dir: str) -> str:
     if not deps_path:
         return ""
     return os.path.join(deps_path, variant, *model_dir.split("/"))
+
+
+def model_file_path_parts(relative_path: str) -> list:
+    parts = relative_path.split("/")
+    if "\\" in relative_path or any(part in ("", ".", "..") for part in parts):
+        raise ValueError(f"Invalid model file path: {relative_path}")
+    return parts
 
 
 def is_model_dir_ready(deps_path: str, variant: str, model_dir: str) -> bool:
@@ -58,6 +81,20 @@ def is_model_dir_ready(deps_path: str, variant: str, model_dir: str) -> bool:
 
 def missing_model_dirs(deps_path: str, variant: str, model_dirs: list) -> list:
     return [item for item in model_dirs if not is_model_dir_ready(deps_path, variant, item)]
+
+
+def missing_model_files(deps_path: str, variant: str, model_dirs: list) -> list:
+    missing = []
+    repo_variant_dir = HF_VARIANT_DIRS[variant]
+    for model_dir in model_dirs:
+        model_path = model_dir_path(deps_path, variant, model_dir)
+        for relative_path in MODEL_FILE_REQUIREMENTS.get(model_dir, []):
+            local_path = os.path.join(model_path, *model_file_path_parts(relative_path)) if model_path else ""
+            if not local_path or not os.path.isfile(local_path):
+                repo_path = f"{repo_variant_dir}/{model_dir}/{relative_path}"
+                if repo_path not in missing:
+                    missing.append(repo_path)
+    return missing
 
 
 theme_map = {
@@ -83,13 +120,80 @@ class WorkerSignals(QObject):
         super().__init__(parent)
 
 
+class ReleaseCheckSignals(QObject):
+    finished = Signal(bool, str, str)
+
+
+class ReleaseCheckWorker(QRunnable):
+    def __init__(self, current_version: str):
+        super().__init__()
+        self.current_version = current_version
+        self.signals = ReleaseCheckSignals()
+
+    def run(self):
+        try:
+            try:
+                tag_name = self._fetch_latest_release_tag_from_api()
+            except (requests.RequestException, ValueError) as api_error:
+                try:
+                    tag_name = self._fetch_latest_release_tag_from_atom()
+                except (requests.RequestException, ET.ParseError, ValueError) as atom_error:
+                    raise RuntimeError(
+                        f"GitHub API request failed ({api_error}); "
+                        f"Releases feed request failed ({atom_error})"
+                    ) from atom_error
+            latest_version = Version(tag_name.lstrip("vV"))
+            current_version = Version(self.current_version.lstrip("vV"))
+            self.signals.finished.emit(latest_version > current_version, str(latest_version), "")
+        except (requests.RequestException, ET.ParseError, ValueError, InvalidVersion, RuntimeError) as error:
+            self.signals.finished.emit(False, "", str(error))
+
+    @staticmethod
+    def _fetch_latest_release_tag_from_api() -> str:
+        response = requests.get(
+            GITHUB_RELEASES_API_URL,
+            headers={"Accept": "application/vnd.github+json", "User-Agent": "PowerTools"},
+            timeout=10,
+        )
+        response.raise_for_status()
+        release = response.json()
+        if not isinstance(release, dict):
+            raise ValueError("GitHub release response is not a JSON object")
+        tag_name = release.get("tag_name")
+        if not isinstance(tag_name, str) or not tag_name:
+            raise ValueError("GitHub release response does not contain a valid tag_name")
+        return tag_name
+
+    @staticmethod
+    def _fetch_latest_release_tag_from_atom() -> str:
+        response = requests.get(
+            GITHUB_RELEASES_ATOM_URL,
+            headers={"User-Agent": "PowerTools"},
+            timeout=10,
+        )
+        response.raise_for_status()
+        root = ET.fromstring(response.content)
+        namespace = "{http://www.w3.org/2005/Atom}"
+        for entry in root.findall(f"{namespace}entry"):
+            for link in entry.findall(f"{namespace}link"):
+                if link.get("rel") != "alternate":
+                    continue
+                path = urlparse(link.get("href", "")).path
+                if "/releases/tag/" in path:
+                    tag_name = unquote(path.rsplit("/releases/tag/", 1)[1])
+                    if tag_name:
+                        return tag_name
+        raise ValueError("GitHub Releases feed does not contain a release tag")
+
+
 class InitWorker(QRunnable):
     def __init__(
             self,
             task_name: str,
             variant: str = "cpu",
             use_mirror: bool = False,
-            model_dirs: list = None,
+            model_dirs: Optional[list[str]] = None,
+            model_files: Optional[list[str]] = None,
             title: str = "",
             parent: QObject = None
         ):
@@ -98,6 +202,7 @@ class InitWorker(QRunnable):
         self.variant = variant
         self.use_mirror = use_mirror
         self.model_dirs = list(model_dirs or [])
+        self.model_files = list(model_files or [])
         self.title = title or task_name
         self.signals = WorkerSignals(parent=parent)
         self.cancelled = False
@@ -155,6 +260,24 @@ class InitWorker(QRunnable):
             if os.path.exists(path):
                 shutil.rmtree(path, ignore_errors=True)
 
+    def _download_progress_class(self, repo_path: str):
+        signals = self.signals
+
+        class DownloadProgress(tqdm):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                self._report_progress()
+
+            def update(self, n=1):
+                updated = super().update(n)
+                self._report_progress()
+                return updated
+
+            def _report_progress(self):
+                signals.download_progress.emit(repo_path, self.n, self.total or 0, self.unit)
+
+        return DownloadProgress
+
     @log_function_call(logger=logging.getLogger("UI"), level=logging.INFO)
     def _download_module(self, model_dirs: list):
         logger.info(f"start download {self.task_name} ({self.variant}) modules {model_dirs}, mirror={self.use_mirror}.")
@@ -168,20 +291,6 @@ class InitWorker(QRunnable):
                 raise RuntimeError("初始化已被用户取消")
             repo_dir = f"{repo_variant_dir}/{model_dir}"
             self.signals.progress.emit(f"正在下载: {self.title} · {model_dir} ({self.variant})…")
-            signals = self.signals
-
-            class DownloadProgress(tqdm):
-                def __init__(self, *args, **kwargs):
-                    super().__init__(*args, **kwargs)
-                    self._report_progress()
-
-                def update(self, n=1):
-                    updated = super().update(n)
-                    self._report_progress()
-                    return updated
-
-                def _report_progress(self):
-                    signals.download_progress.emit(repo_dir, self.n, self.total or 0, self.unit)
 
             try:
                 snapshot_download(
@@ -189,7 +298,7 @@ class InitWorker(QRunnable):
                     allow_patterns=f"{repo_dir}/**",
                     local_dir=variant_deps_path,
                     endpoint=endpoint,
-                    tqdm_class=DownloadProgress,
+                    tqdm_class=self._download_progress_class(repo_dir),
                 )
                 for variant_dir in HF_VARIANT_DIRS.values():
                     src = os.path.join(variant_deps_path, variant_dir)
@@ -206,13 +315,59 @@ class InitWorker(QRunnable):
             self.signals.progress.emit(f"下载完成: {model_dir}")
         logger.info(f"download {self.task_name} ({self.variant}) modules success.")
 
+    def _download_model_files(self):
+        repo_variant_dir = HF_VARIANT_DIRS[self.variant]
+        endpoint = HF_MIRROR_ENDPOINT if self.use_mirror else None
+        variant_deps_path = os.path.join(self.deps_path, self.variant)
+        os.makedirs(variant_deps_path, exist_ok=True)
+
+        for repo_file in self.model_files:
+            if self.cancelled:
+                raise RuntimeError("初始化已被用户取消")
+            repo_file = "/".join(model_file_path_parts(repo_file))
+            if not repo_file.startswith(f"{repo_variant_dir}/"):
+                raise ValueError(f"Model file does not match the selected variant: {repo_file}")
+            relative_path = repo_file.split("/", 1)[1]
+            local_parts = model_file_path_parts(relative_path)
+            target_path = os.path.join(variant_deps_path, *local_parts)
+            if os.path.isfile(target_path):
+                self.signals.progress.emit(f"本地文件已存在，跳过下载: {relative_path}")
+                continue
+            self.signals.progress.emit(f"正在下载模型文件: {self.title} · {repo_file} ({self.variant})…")
+            try:
+                downloaded_path = hf_hub_download(
+                    repo_id=HF_REPO_ID,
+                    filename=repo_file,
+                    local_dir=variant_deps_path,
+                    endpoint=endpoint,
+                    force_download=True,
+                    tqdm_class=self._download_progress_class(repo_file),
+                )
+                os.makedirs(os.path.dirname(target_path), exist_ok=True)
+                if os.path.abspath(downloaded_path) != os.path.abspath(target_path):
+                    os.replace(downloaded_path, target_path)
+                if not os.path.isfile(target_path):
+                    raise RuntimeError(f"Downloaded model file is missing: {target_path}")
+            except Exception as error:
+                self._clear_download_temp(variant_deps_path)
+                raise RuntimeError(f"Download {repo_file} failed: {error}") from error
+            cache_dir = os.path.join(variant_deps_path, ".cache")
+            if os.path.exists(cache_dir):
+                shutil.rmtree(cache_dir, ignore_errors=True)
+            variant_staging_dir = os.path.join(variant_deps_path, repo_variant_dir)
+            if os.path.isdir(variant_staging_dir):
+                shutil.rmtree(variant_staging_dir, ignore_errors=True)
+            self.signals.progress.emit(f"下载完成: {repo_file}")
+
     def _init_model(self):
         model_dirs = missing_model_dirs(self.deps_path, self.variant, self.model_dirs)
-        if not model_dirs:
+        if model_dirs:
+            self.signals.progress.emit("待下载模型目录: " + ", ".join(model_dirs))
+            self._download_module(model_dirs)
+        elif not self.model_files:
             self.signals.progress.emit("本地模型已就绪，跳过下载")
-            return
-        self.signals.progress.emit("待下载模型目录: " + ", ".join(model_dirs))
-        self._download_module(model_dirs)
+        if self.model_files:
+            self._download_model_files()
 
     def _valid_model(self):
         if not self.model_dirs:
@@ -348,7 +503,7 @@ class UpdateReminderBadge(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setCursor(Qt.PointingHandCursor)
-        self.setToolTip(self.tr("检测到可更新的模型，点击更新"))
+        self.setToolTip(self.tr("检测到可更新的模型或文件，点击查看"))
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(10, 4, 10, 4)
@@ -393,6 +548,7 @@ class UpdateReminderBadge(QWidget):
 class ModelVariantPanel(QWidget):
     variantChanged = Signal(str)
     updateRequested = Signal()
+    modelDownloadRequested = Signal(str, str)
     modelStatusChanged = Signal(bool)
 
     def __init__(self, capability: dict, parent=None):
@@ -402,6 +558,11 @@ class ModelVariantPanel(QWidget):
         self._expanded = False
         self._panel_height = 0
         self._media_checks: dict = {}
+        self._model_checks: dict = {}
+        self._model_rows: dict = {}
+        self._media_model_widgets: dict = {}
+        self._media_model_layouts: dict = {}
+        self._media_model_columns: dict = {}
         self._syncing = True
 
         main_layout = QVBoxLayout(self)
@@ -448,50 +609,161 @@ class ModelVariantPanel(QWidget):
         seg_layout.addWidget(self.cpu_btn)
         seg_layout.addWidget(self.gpu_btn)
         hw_row.addWidget(seg_container)
-        hw_row.addStretch()
-        panel_layout.addLayout(hw_row)
-
-        # Row 2: mirror acceleration toggle
-        mirror_row = QHBoxLayout()
-        mirror_row.setSpacing(12)
         mirror_label = QLabel(self.tr("国内加速:"))
         setFont(mirror_label, 13, QFont.DemiBold)
         mirror_label.setStyleSheet("color: #1a1a1a; border: none;")
-        mirror_row.addWidget(mirror_label)
-
+        hw_row.addWidget(mirror_label)
         self.mirror_switch = ToggleSwitch()
         self.mirror_switch.setActive(self._load_mirror_preference())
         self.mirror_switch.toggled.connect(self._on_mirror_toggled)
-        mirror_row.addWidget(self.mirror_switch)
-
+        hw_row.addWidget(self.mirror_switch)
         mirror_tip = QLabel(self.tr("开启需关闭本地 VPN、关闭需打开本地 VPN"))
         mirror_tip.setStyleSheet("color: #9ca3af; border: none;")
         setFont(mirror_tip, 11)
-        mirror_row.addWidget(mirror_tip)
-        mirror_row.addStretch()
-        panel_layout.addLayout(mirror_row)
+        hw_row.addWidget(mirror_tip)
+        hw_row.addStretch()
+        panel_layout.addLayout(hw_row)
 
-        # Row 3: 图片 / 视频模型选择（默认全部勾选）
-        media_row = QHBoxLayout()
-        media_row.setSpacing(12)
+        # Media selection and responsive, individually downloadable model cards.
+        media_layout = QVBoxLayout()
+        media_layout.setSpacing(8)
         media_label = QLabel(self.tr("模型类型:"))
         setFont(media_label, 13, QFont.DemiBold)
         media_label.setStyleSheet("color: #1a1a1a; border: none;")
-        media_row.addWidget(media_label)
+        media_layout.addWidget(media_label)
         saved_media = self._load_media_preference()
+        saved_models = self._load_model_preference()
         for media_type in MEDIA_TYPES:
+            model_definitions = self.capability.get("media", {}).get(media_type, {})
+            has_available_models = any(model_dirs for model_dirs in model_definitions.values())
+            media_container = QWidget(self.panel)
+            media_container_layout = QVBoxLayout(media_container)
+            media_container_layout.setContentsMargins(0, 0, 0, 0)
+            media_container_layout.setSpacing(6)
+
+            media_header = QHBoxLayout()
+            media_header.setSpacing(8)
             check = CheckBox(self.tr(MEDIA_LABELS[media_type]))
             check.setCheckedColor(QColor(99, 102, 241), QColor(99, 102, 241))
             setFont(check, 13)
-            check.setChecked(bool(saved_media.get(media_type, True)))
-            dirs = self.capability.get("media", {}).get(media_type, [])
-            check.setToolTip(self.tr("模型目录: ") + ("、".join(dirs) if dirs else self.tr("暂未配置")))
-            check.setEnabled(bool(dirs))
+            check.setChecked(bool(saved_media.get(media_type, True)) and has_available_models)
+            check.setToolTip(self.tr("选择后可展开该类型下的模型"))
+            check.setEnabled(has_available_models)
             check.toggled.connect(lambda flag, m=media_type: self._on_media_toggled(m, flag))
             self._media_checks[media_type] = check
-            media_row.addWidget(check)
-        media_row.addStretch()
-        panel_layout.addLayout(media_row)
+            media_header.addWidget(check)
+
+            model_list = QWidget(media_container)
+            model_list_layout = QGridLayout(model_list)
+            model_list_layout.setContentsMargins(22, 0, 0, 0)
+            model_list_layout.setHorizontalSpacing(10)
+            model_list_layout.setVerticalSpacing(10)
+            self._media_model_layouts[media_type] = model_list_layout
+            self._model_checks[media_type] = {}
+            self._model_rows[media_type] = {}
+            for model_name, model_dirs in model_definitions.items():
+                presentation = model_presentation(self.config_key, model_name)
+                model_row = QFrame(model_list)
+                model_row.setObjectName("modelOptionCard")
+                is_selected = bool(model_dirs) and model_name in saved_models.get(media_type, list(model_definitions))
+                model_row.setProperty("selected", is_selected)
+                model_row.setStyleSheet("""
+                    QFrame#modelOptionCard {
+                        background: #ffffff;
+                        border: 1px solid #e2e8f0;
+                        border-radius: 12px;
+                    }
+                    QFrame#modelOptionCard:hover {
+                        background: #f8fafc;
+                        border-color: #cbd5e1;
+                    }
+                    QFrame#modelOptionCard[selected="true"] {
+                        background: #f5f7ff;
+                        border: 1px solid #a5b4fc;
+                    }
+                """)
+                card_layout = QVBoxLayout(model_row)
+                card_layout.setContentsMargins(12, 12, 12, 12)
+                card_layout.setSpacing(10)
+
+                heading_layout = QHBoxLayout()
+                heading_layout.setSpacing(9)
+
+                icon_label = QLabel(presentation.get("icon", "🧩"), model_row)
+                icon_label.setFixedSize(36, 36)
+                icon_label.setAlignment(Qt.AlignCenter)
+                icon_label.setStyleSheet(f"background: {presentation.get('color', '#e5e7eb')}; border-radius: 10px; font-size: 18px;")
+                heading_layout.addWidget(icon_label, 0, Qt.AlignTop)
+
+                model_text = QVBoxLayout()
+                model_text.setSpacing(3)
+                title_label = QLabel(self.tr(presentation.get("title", model_name)), model_row)
+                setFont(title_label, 13, QFont.DemiBold)
+                title_label.setStyleSheet("color: #1f2937; background: transparent; border: none;")
+                description_label = QLabel(self.tr(presentation.get("description", "")), model_row)
+                description_label.setWordWrap(True)
+                description_label.setStyleSheet("color: #6b7280; background: transparent; border: none;")
+                setFont(description_label, 10)
+                model_text.addWidget(title_label)
+                model_text.addWidget(description_label)
+                heading_layout.addLayout(model_text, 1)
+
+                model_check = CheckBox()
+                model_check.setStyleSheet(model_check.styleSheet() + "\nCheckBox { background: transparent; }")
+                model_check.setCheckedColor(QColor(99, 102, 241), QColor(99, 102, 241))
+                model_check.setChecked(is_selected)
+                model_check.setEnabled(bool(model_dirs))
+                model_check.setToolTip(self.tr("模型目录: ") + ("、".join(model_dirs) if model_dirs else self.tr("暂未配置")))
+                model_check.toggled.connect(self._on_model_toggled)
+                self._model_checks[media_type][model_name] = model_check
+                heading_layout.addWidget(model_check, 0, Qt.AlignTop)
+                card_layout.addLayout(heading_layout)
+
+                footer_layout = QHBoxLayout()
+                footer_layout.setSpacing(8)
+
+                size_label = QLabel(estimate_size(model_dirs, self.get_variant()), model_row)
+                size_label.setAlignment(Qt.AlignCenter)
+                size_label.setMinimumWidth(78)
+                size_label.setStyleSheet("color: #475569; background: #f1f5f9; border: none; border-radius: 7px; padding: 5px 8px;")
+                setFont(size_label, 10, QFont.DemiBold)
+                footer_layout.addWidget(size_label, 0, Qt.AlignVCenter)
+
+                status_label = QLabel(model_row)
+                status_label.setMinimumWidth(52)
+                status_label.setAlignment(Qt.AlignCenter)
+                status_label.setStyleSheet("border: none; color: #9ca3af; background: transparent;")
+                footer_layout.addWidget(status_label, 0, Qt.AlignVCenter)
+                footer_layout.addStretch(1)
+
+                download_button = QPushButton(self.tr("下载"), model_row)
+                download_button.setCursor(Qt.PointingHandCursor)
+                download_button.setMinimumWidth(74)
+                download_button.clicked.connect(lambda _=False, m=media_type, name=model_name: self.modelDownloadRequested.emit(m, name))
+                download_button.setEnabled(bool(model_dirs))
+                download_button.setStyleSheet(self._model_download_btn_style(enabled=bool(model_dirs)))
+                footer_layout.addWidget(download_button)
+                card_layout.addLayout(footer_layout)
+
+                self._model_rows[media_type][model_name] = {
+                    "card": model_row,
+                    "check": model_check,
+                    "dirs": list(model_dirs),
+                    "size": size_label,
+                    "status": status_label,
+                    "download": download_button,
+                }
+            self._reflow_model_cards(media_type)
+
+            model_list.setVisible(check.isChecked())
+            self._media_model_widgets[media_type] = model_list
+            media_container_layout.addLayout(media_header)
+            media_container_layout.addWidget(model_list)
+            media_layout.addWidget(media_container)
+            check.toggled.connect(
+                lambda flag, widget=model_list: self._on_media_list_visibility_changed(widget, flag)
+            )
+        panel_layout.addLayout(media_layout)
 
         # Row 4: model status, estimated size, update button
         info_row = QHBoxLayout()
@@ -533,11 +805,23 @@ class ModelVariantPanel(QWidget):
         self.refresh()
 
     def selected_media_types(self) -> list:
-        selected = [m for m in MEDIA_TYPES if self._media_checks[m].isChecked()]
-        return selected or [m for m in MEDIA_TYPES if self._media_checks[m].isEnabled()]
+        return [m for m in MEDIA_TYPES if self._media_checks[m].isChecked()]
+
+    def selected_model_names(self) -> dict:
+        return {
+            media_type: [
+                model_name for model_name, check in checks.items()
+                if check.isChecked() and check.isEnabled()
+            ]
+            for media_type, checks in self._model_checks.items()
+        }
 
     def model_dirs(self) -> list:
-        return capability_dirs(self.config_key, self.selected_media_types())
+        return capability_dirs(
+            self.config_key,
+            self.selected_media_types(),
+            self.selected_model_names(),
+        )
 
     def missing_dirs(self) -> list:
         return missing_model_dirs(cfg.get(cfg.localAIModelDeps), self.get_variant(), self.model_dirs())
@@ -546,10 +830,113 @@ class ModelVariantPanel(QWidget):
         self._check_model_status()
         self._update_size_label(self.get_variant())
         self._update_update_btn()
+        self._refresh_model_rows()
         self.modelStatusChanged.emit(self.has_update())
 
+    def _refresh_model_rows(self):
+        deps_path = cfg.get(cfg.localAIModelDeps)
+        variant = self.get_variant()
+        for models in self._model_rows.values():
+            for row in models.values():
+                dirs = row["dirs"]
+                missing = missing_model_dirs(deps_path, variant, dirs)
+                missing_files = missing_model_files(deps_path, variant, dirs)
+                row["size"].setText(estimate_size(dirs, variant))
+                if not dirs:
+                    status_text, status_color = self.tr("未配置"), "#9ca3af"
+                elif missing and len(missing) < len(dirs):
+                    status_text, status_color = self.tr("部分缺失"), "#d97706"
+                elif missing:
+                    status_text, status_color = self.tr("未下载"), "#9ca3af"
+                elif missing_files:
+                    status_text, status_color = self.tr("模型需更新"), "#d97706"
+                else:
+                    status_text, status_color = self.tr("已安装"), "#16a34a"
+                row["status"].setText(status_text)
+                row["status"].setStyleSheet(f"border: none; color: {status_color}; background: transparent;")
+                button = row["download"]
+                can_download = bool(dirs) and (bool(missing) or bool(missing_files))
+                button.setEnabled(can_download)
+                button.setText(self.tr("下载") if missing else self.tr("下载文件") if missing_files else self.tr("已安装"))
+                button.setCursor(Qt.PointingHandCursor if can_download else Qt.ArrowCursor)
+                button.setStyleSheet(self._model_download_btn_style(enabled=can_download))
+                if missing_files:
+                    button.setToolTip(self.tr("待下载模型文件: ") + "、".join(missing_files))
+                else:
+                    button.setToolTip("")
+
+    def _on_media_list_visibility_changed(self, widget: QWidget, visible: bool):
+        if self._syncing:
+            return
+        widget.setVisible(visible)
+        self._sync_expanded_height()
+
+    def _on_model_toggled(self):
+        if self._syncing:
+            return
+        for models in self._model_rows.values():
+            for row in models.values():
+                card = row["card"]
+                card.setProperty("selected", row["check"].isChecked())
+                card.style().unpolish(card)
+                card.style().polish(card)
+        self._save_model_preference()
+        self.refresh()
+        self._sync_expanded_height()
+
+    def _reflow_model_cards(self, media_type: str):
+        layout = self._media_model_layouts.get(media_type)
+        if layout is None:
+            return
+        columns = 4 if self.width() >= 1080 else 3 if self.width() >= 760 else 2
+        if self._media_model_columns.get(media_type) == columns:
+            return
+        for models in self._model_rows[media_type].values():
+            layout.removeWidget(models["card"])
+        for column in range(4):
+            layout.setColumnStretch(column, 1 if column < columns else 0)
+        for index, row in enumerate(self._model_rows[media_type].values()):
+            layout.addWidget(row["card"], index // columns, index % columns)
+        self._media_model_columns[media_type] = columns
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        for media_type in self._media_model_layouts:
+            self._reflow_model_cards(media_type)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        for media_type in self._media_model_layouts:
+            self._reflow_model_cards(media_type)
+
+    def _sync_expanded_height(self):
+        if self._expanded:
+            self._panel_height = max(self.panel.sizeHint().height(), 180)
+            self.panel.setMaximumHeight(self._panel_height)
+
     def has_update(self) -> bool:
-        return bool(self.model_dirs()) and bool(self.missing_dirs())
+        if bool(self.model_dirs()) and bool(self.missing_dirs()):
+            return True
+        return self.has_missing_required_model_files()
+
+    def has_missing_required_model_files(self) -> bool:
+        deps_path = cfg.get(cfg.localAIModelDeps)
+        variant = self.get_variant()
+        return any(
+            missing_model_files(deps_path, variant, row["dirs"])
+            for models in self._model_rows.values()
+            for row in models.values()
+        )
+
+    def missing_required_files_for_model(self, media_type: str, model_name: str) -> list:
+        row = self._model_rows.get(media_type, {}).get(model_name)
+        if row is None:
+            return []
+        return missing_model_files(
+            cfg.get(cfg.localAIModelDeps),
+            self.get_variant(),
+            row["dirs"],
+        )
 
     def _check_model_status(self):
         dirs = self.model_dirs()
@@ -596,6 +983,37 @@ class ModelVariantPanel(QWidget):
             QPushButton:pressed { background: #4338ca; padding: 7px 16px; margin-top: 1px; }
         """
 
+    @staticmethod
+    def _model_download_btn_style(enabled: bool) -> str:
+        if not enabled:
+            return """
+                QPushButton {
+                    padding: 6px 12px;
+                    background: #f1f5f9;
+                    color: #94a3b8;
+                    border: none;
+                    border-radius: 7px;
+                }
+            """
+        return """
+            QPushButton {
+                padding: 6px 12px;
+                background: #eef2ff;
+                color: #4f46e5;
+                border: 1px solid #e0e7ff;
+                border-radius: 7px;
+            }
+            QPushButton:hover {
+                background: #4f46e5;
+                color: #ffffff;
+                border-color: #4f46e5;
+            }
+            QPushButton:pressed {
+                background: #4338ca;
+                color: #ffffff;
+            }
+        """
+
     def _seg_active_style(self):
         return """
             QPushButton { background: #ffffff; color: #1a1a1a; border: none;
@@ -629,13 +1047,7 @@ class ModelVariantPanel(QWidget):
         except Exception:
             variant = None
         if variant is None:
-            hw_type = cfg.get(cfg.hardwareOptimizationType)
-            if hw_type == "CPU":
-                variant = "cpu"
-            elif hw_type == "GPU":
-                variant = "gpu"
-            else:
-                variant = "gpu" if detect_gpu_available() else "cpu"
+            variant = "cpu" if cfg.get(cfg.accelBackend) == "cpu" else ("gpu" if detect_gpu_available() else "cpu")
             self._save_preference(variant)
         if variant == "gpu":
             self.gpu_btn.setChecked(True)
@@ -672,27 +1084,41 @@ class ModelVariantPanel(QWidget):
         cfg.additionalParams.value = params
         cfg.save_config()
 
+    def _load_model_preference(self) -> dict:
+        defaults = {
+            media_type: list(self.capability.get("media", {}).get(media_type, {}).keys())
+            for media_type in MEDIA_TYPES
+        }
+        try:
+            saved = cfg.get(cfg.additionalParams).get("ModelSelections", {}).get(self.config_key, {})
+        except Exception:
+            saved = {}
+        if not isinstance(saved, dict):
+            return defaults
+        selections = {}
+        for media_type in MEDIA_TYPES:
+            selected = saved.get(media_type)
+            if isinstance(selected, list):
+                allowed = set(defaults[media_type])
+                selections[media_type] = [name for name in selected if name in allowed]
+            else:
+                selections[media_type] = defaults[media_type]
+        return selections
+
+    def _save_model_preference(self):
+        params = cfg.get(cfg.additionalParams)
+        selections = params.get("ModelSelections", {})
+        selections[self.config_key] = self.selected_model_names()
+        params["ModelSelections"] = selections
+        cfg.additionalParams.value = params
+        cfg.save_config()
+
     def _on_media_toggled(self, media_type: str, flag: bool):
         if self._syncing:
             return
-        if not flag and not any(check.isChecked() for check in self._media_checks.values()):
-            # 至少保留一种模型类型
-            self._syncing = True
-            self._media_checks[media_type].setChecked(True)
-            self._syncing = False
-            TeachingTip.create(
-                target=self._media_checks[media_type],
-                icon=InfoBarIcon.WARNING,
-                title=self.tr("提醒"),
-                content=self.tr("请至少选择一种模型类型"),
-                isClosable=True,
-                tailPosition=TeachingTipTailPosition.BOTTOM,
-                duration=2000,
-                parent=self
-            )
-            return
         self._save_media_preference()
         self.refresh()
+        self._sync_expanded_height()
 
     def _load_mirror_preference(self) -> bool:
         try:
@@ -827,13 +1253,24 @@ class InitProgressDialog(QDialog):
         self.close_btn.hide()
 
 class MultiConfigSoftwareCard(QFrame):
-    def __init__(self, name: str, icon: dict, description: str, fields: list, parent=None):
+    def __init__(
+        self,
+        name: str,
+        icon: dict,
+        description: str,
+        fields: list,
+        parent=None,
+        borderless=False,
+        show_header=True,
+    ):
         super().__init__(parent)
         self.setObjectName("softwareCard")
         self._name = name
         self._icon = icon
         self._description = description
         self._fields = fields
+        self._borderless = borderless
+        self._show_header = show_header
         self._widgets: dict = {}
         self._badges: dict = {}
         self._setup_ui()
@@ -859,66 +1296,87 @@ class MultiConfigSoftwareCard(QFrame):
 
     def _setup_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 16, 16, 16)
+        if self._show_header:
+            layout.setContentsMargins(16, 16, 16, 16)
+        else:
+            layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(16)
-        icon_label = QLabel(self._icon["symbol"])
-        icon_label.setFixedSize(40, 40)
-        icon_label.setAlignment(Qt.AlignCenter)
-        setFont(icon_label, 20)
-        g0, g1 = self._icon["gradient"]
-        icon_label.setStyleSheet(f"""
-            QLabel {{
-                background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {g0}, stop:1 {g1});
-                border-radius: 10px;
-                color: white;
-            }}
-        """)
-        name_info = QVBoxLayout()
-        name_info.setSpacing(2)
-        name_label = QLabel(self.tr(self._name))
-        setFont(name_label, 16, QFont.Bold)
-        name_label.setStyleSheet("color: #1f2937;")
-        desc_label = QLabel(self.tr(self._description))
-        setFont(desc_label, 12, QFont.Bold)
-        desc_label.setStyleSheet("color: #6b7280;")
-        name_info.addWidget(name_label)
-        name_info.addWidget(desc_label)
+        if self._show_header:
+            icon_label = QLabel(self._icon["symbol"])
+            icon_label.setFixedSize(40, 40)
+            icon_label.setAlignment(Qt.AlignCenter)
+            setFont(icon_label, 20)
+            g0, g1 = self._icon["gradient"]
+            icon_label.setStyleSheet(f"""
+                QLabel {{
+                    background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {g0}, stop:1 {g1});
+                    border-radius: 10px;
+                    color: white;
+                }}
+            """)
+            name_info = QVBoxLayout()
+            name_info.setSpacing(2)
+            name_label = QLabel(self.tr(self._name))
+            setFont(name_label, 16, QFont.Bold)
+            name_label.setStyleSheet("color: #1f2937;")
+            desc_label = QLabel(self.tr(self._description))
+            setFont(desc_label, 12, QFont.Bold)
+            desc_label.setStyleSheet("color: #6b7280;")
+            name_info.addWidget(name_label)
+            name_info.addWidget(desc_label)
 
-        header_layout = QHBoxLayout()
-        header_layout.setSpacing(10)
-        header_layout.addWidget(icon_label)
-        header_layout.addLayout(name_info)
-        header_layout.addStretch()
-        layout.addLayout(header_layout)
+            header_layout = QHBoxLayout()
+            header_layout.setSpacing(10)
+            header_layout.addWidget(icon_label)
+            header_layout.addLayout(name_info)
+            header_layout.addStretch()
+            layout.addLayout(header_layout)
 
         for field in self._fields:
             row = self._build_field_row(field)
             layout.addLayout(row)
 
-        self.setStyleSheet("""
-            QFrame#softwareCard {
-                background: #fafafa;
-                border: 1px solid #e5e7eb;
+        border = "none" if self._borderless else "1px solid #e5e7eb"
+        hover_border = "none" if self._borderless else "1px solid #4f46e5"
+        background = "transparent" if self._borderless else "#fafafa"
+        hover_background = "transparent" if self._borderless else "#f9fafb"
+        self.setStyleSheet(f"""
+            QFrame#softwareCard {{
+                background: {background};
+                border: {border};
                 border-radius: 12px;
-            }
-            QFrame#softwareCard:hover {
-                background: #f9fafb;
-                border: 1px solid #4f46e5;
-            }
+            }}
+            QFrame#softwareCard:hover {{
+                background: {hover_background};
+                border: {hover_border};
+            }}
         """)
 
-    def _build_field_row(self, field: dict) -> QHBoxLayout:
-        row = QHBoxLayout()
-        row.setSpacing(8)
+    def _build_field_row(self, field: dict):
+        if field.get("type", "path") == "combo":
+            row = QHBoxLayout()
+            row.setSpacing(8)
+            label = QLabel(self.tr(field["label"]))
+            setFont(label, 13, QFont.DemiBold)
+            label.setStyleSheet("color: #374151;")
+            row.addWidget(label)
+            return self._build_combo_row(row, field)
+
+        row = QVBoxLayout()
+        row.setSpacing(6)
+        header = QHBoxLayout()
         label = QLabel(self.tr(field["label"]))
-        setFont(label, 13, QFont.DemiBold)
+        setFont(label, 12, QFont.Medium)
         label.setStyleSheet("color: #374151;")
-        row.addWidget(label)
-        field_type = field.get("type", "path")
-        if field_type == "combo":
-            row = self._build_combo_row(row, field)
-        else:
-            row = self._build_path_row(row, field)
+        header.addWidget(label)
+        header.addStretch(1)
+
+        controls = QHBoxLayout()
+        controls.setSpacing(8)
+        self._build_path_row(controls, field)
+        self._append_verify(header, controls, field)
+        row.addLayout(header)
+        row.addLayout(controls)
         return row
 
     def _build_path_row(self, row: QHBoxLayout, field: dict) -> QHBoxLayout:
@@ -930,17 +1388,20 @@ class MultiConfigSoftwareCard(QFrame):
             if "placeholder" in field:
                 edit.setPlaceholderText(self.tr(field["placeholder"]))
         edit.textChanged.connect(lambda val, item=cfg_item, field=field: self._update_global_config(item, val, field))
-        setFont(edit, 13)
+        setFont(edit, 12)
+        edit.setFixedHeight(36)
+        edit.setMinimumWidth(0)
+        edit.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         edit.setStyleSheet(self._input_style())
 
         browse_btn = QPushButton()
-        browse_btn.setIcon(FluentIcon.FOLDER_ADD.qicon())
+        browse_btn.setIcon(FluentIcon.FOLDER.qicon())
+        browse_btn.setFixedSize(36, 36)
         browse_btn.setStyleSheet(self._btn_style(bg="#f3f4f6", hover="#d1d5db"))
         browse_btn.clicked.connect(lambda _=False, e=edit: self._select_folder(e))
 
-        row.addWidget(edit)
+        row.addWidget(edit, 1)
         row.addWidget(browse_btn)
-        self._append_verify(row, field)
         self._widgets[field["key"]] = edit
         return row
 
@@ -950,10 +1411,17 @@ class MultiConfigSoftwareCard(QFrame):
         save_map: dict = field.get("save_map", {})
         combo = ComboBox()
         setFont(combo, 13)
+        combo.setFixedHeight(36)
         combo.addItems(field.get("options", []))
         current_stored = str(cfg.get(cfg_item))
         display_text = value_map.get(current_stored, current_stored)
-        combo.setCurrentIndex(combo.findText(display_text))
+        current_index = combo.findText(display_text)
+        if current_index < 0 and "default" in field:
+            display_text = field["default"]
+            current_index = combo.findText(display_text)
+            if current_index >= 0:
+                cfg.set(cfg_item, save_map.get(display_text, display_text))
+        combo.setCurrentIndex(current_index)
 
         def _on_changed(text: str, item=cfg_item, smap=save_map):
             cfg.set(item, smap.get(text, text))
@@ -965,32 +1433,45 @@ class MultiConfigSoftwareCard(QFrame):
             setFont(hint, 11)
             hint.setStyleSheet("color: #9ca3af;")
             row.addWidget(hint)
-        self._append_verify(row, field)
+        self._append_verify(row, row, field)
         row.addStretch()
         self._widgets[field["key"]] = combo
         return row
 
-    def _append_verify(self, row: QHBoxLayout, field: dict):
+    def _append_verify(self, header: QHBoxLayout, controls: QHBoxLayout, field: dict):
         verify_cfg = field.get("verify")
         if not verify_cfg:
             return
         badge = StatusBadge(text=self.tr("未验证"), color="#eab308")
         self._badges[field["key"]] = badge
+        badge_color = "#eab308"
+        badge_text = "未验证"
         try:
-            text = cfg.get(cfg.additionalParams)["SoftwareSettings"][f"{self._name}_{field["key"]}_status_info"]["text"]
-            color = cfg.get(cfg.additionalParams)["SoftwareSettings"][f"{self._name}_{field["key"]}_status_info"]["color"]
-            badge.setLabel(text=text, color=color)
+            status_info = cfg.get(cfg.additionalParams)["SoftwareSettings"][f"{self._name}_{field['key']}_status_info"]
+            badge_text = status_info["text"]
+            badge_color = status_info["color"]
         except Exception:
             pass
-        row.addWidget(badge, alignment=Qt.AlignVCenter)
+        badge.setLabel(text=badge_text, color=badge_color)
+        self._style_verification_badge(badge, badge_color)
+        header.addWidget(badge, alignment=Qt.AlignVCenter)
+
         btn_label = self.tr(verify_cfg.get("label", "验证"))
         verify_btn = QPushButton(btn_label)
         setFont(verify_btn, 12, QFont.Bold)
+        verify_btn.setFixedHeight(36)
         verify_btn.setStyleSheet(self._btn_style(bg="#4f46e5", hover="#4338ca", color="white"))
         on_verify = verify_cfg.get("on_verify")
         if callable(on_verify):
             verify_btn.clicked.connect(lambda _=False, fn=on_verify, b=badge, field=field: self._run_verify(fn, b, field))
-        row.addWidget(verify_btn)
+        controls.addWidget(verify_btn)
+
+    @staticmethod
+    def _style_verification_badge(badge: StatusBadge, color: str):
+        badge.dot.setFixedSize(6, 6)
+        badge.dot.setStyleSheet(f"background: {color}; border-radius: 3px;")
+        badge.label.setStyleSheet(f"color: {color}; padding: 0; margin: 0;")
+        setFont(badge.label, 11, QFont.Medium)
 
     def _run_verify(self, on_verify, badge: StatusBadge, field: dict):
         try:
@@ -1016,6 +1497,7 @@ class MultiConfigSoftwareCard(QFrame):
             color = "#dc2626"
         finally:
             badge.setLabel(text=self.tr(text), color=color)
+            self._style_verification_badge(badge, color)
             tmp = cfg.get(cfg.additionalParams).get("SoftwareSettings", {})
             tmp.update({f"{self._name}_{field["key"]}_status_info": {"text": text, "color": color}})
             cfg.additionalParams.value.update({"SoftwareSettings": tmp})
@@ -1024,27 +1506,27 @@ class MultiConfigSoftwareCard(QFrame):
     def _input_style() -> str:
         return """
             QLineEdit {
-                padding: 8px 12px;
-                border: 1px solid #d1d5db;
+                padding: 4px 10px;
+                border: 1px solid #e2e8f0;
                 border-radius: 8px;
-                background: white;
-                color: #333;
+                background: #f8fafc;
+                color: #334155;
             }
-            QLineEdit:focus { border: 1px solid #4f46e5; }
+            QLineEdit:focus { background: white; border: 1px solid #4f46e5; }
         """
 
     @staticmethod
     def _btn_style(bg: str, hover: str, color: str = "#374151") -> str:
         return f"""
             QPushButton {{
-                padding: 8px 12px;
+                padding: 6px 12px;
                 background: {bg};
                 color: {color};
                 border: none;
                 border-radius: 8px;
             }}
             QPushButton:hover {{ background: {hover}; }}
-            QPushButton:pressed {{ background: {hover}; padding: 9px 12px; margin-top: 1px; }}
+            QPushButton:pressed {{ background: {hover}; padding: 6px 12px; }}
         """
 
     def _select_folder(self, target: QLineEdit):
@@ -1307,6 +1789,8 @@ class Settings(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent=parent)
         self.setObjectName("Settings")
+        self._release_check_worker = None
+        self._release_check_controls = None
         
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(0, 0, 0, 0)
@@ -1350,6 +1834,10 @@ class Settings(QWidget):
         software_settings = self._create_software_settings()
         content_layout.addWidget(software_settings)
 
+        self.accel_settings = AccelSettingsGroup(parent=self, local_runtime_settings=self.gpu_env_card)
+        self.accel_settings.activeVariantChanged.connect(self._on_hardware_variant_changed)
+        content_layout.addWidget(self.accel_settings)
+
         local_ai_settings = self._create_local_ai_settings()
         content_layout.addWidget(local_ai_settings)
 
@@ -1374,28 +1862,59 @@ class Settings(QWidget):
             status=""
         )
 
+        def _cuda_dll_paths(cuda_major_version: str, is_windows: bool) -> list[str]:
+            cufft_version = "12" if int(cuda_major_version) >= 13 else "11"
+            if is_windows:
+                return [
+                    f"cublasLt64_{cuda_major_version}.dll",
+                    f"cublas64_{cuda_major_version}.dll",
+                    f"cufft64_{cufft_version}.dll",
+                    f"cudart64_{cuda_major_version}.dll",
+                ]
+            return [
+                f"libcublasLt.so.{cuda_major_version}",
+                f"libcublas.so.{cuda_major_version}",
+                f"libnvrtc.so.{cuda_major_version}",
+                "libcurand.so.10",
+                f"libcufft.so.{cufft_version}",
+                f"libcudart.so.{cuda_major_version}",
+            ]
+
         def _check_cuda_env(card: MultiConfigSoftwareCard):
             cuda_path = card.get_value("cuda")
-            if platform.system().lower() == "windows":
-                cuda_dll_paths = [
-                    "cublasLt64_12.dll",
-                    "cublas64_12.dll",
-                    "cufft64_11.dll",
-                    "cudart64_12.dll",
-                ]
+            is_windows = platform.system().lower() == "windows"
+            if not os.path.isdir(cuda_path):
+                return False, f"{cuda_path} 不是有效目录"
+            try:
+                filenames = set(os.listdir(cuda_path))
+            except OSError as exc:
+                return False, f"无法读取目录 {cuda_path}: {exc}"
+            version_prefix = "cublasLt64_" if is_windows else "libcublasLt.so."
+            version_suffix = ".dll" if is_windows else ""
+            cuda_versions = set()
+            for filename in filenames:
+                if not filename.startswith(version_prefix) or not filename.endswith(version_suffix):
+                    continue
+                version = filename[len(version_prefix):]
+                if version_suffix:
+                    version = version[:-len(version_suffix)]
+                if version.isdigit() and int(version) >= 12:
+                    cuda_versions.add(version)
+
+            if not cuda_versions:
+                return False, f"{cuda_path} 中未找到 CUDA 12 或更高版本的 cuBLAS Lt 库"
+
+            missing_by_version = []
+            for cuda_major_version in sorted(cuda_versions, key=int, reverse=True):
+                cuda_dll_paths = _cuda_dll_paths(cuda_major_version, is_windows)
+                missing = [item for item in cuda_dll_paths if not os.path.isfile(os.path.join(cuda_path, item))]
+                if not missing:
+                    break
+                missing_by_version.append((cuda_major_version, missing))
             else:
-                cuda_dll_paths = [
-                    "libcublasLt.so.12",
-                    "libcublas.so.12",
-                    "libnvrtc.so.12",
-                    "libcurand.so.10",
-                    "libcufft.so.11",
-                    "libcudart.so.12",
-                ]
-            for item in cuda_dll_paths:
-                item_path = os.path.join(cuda_path, item)
-                if not os.path.exists(item_path):
-                    return False, f"{item_path} 不存在"
+                version, missing = missing_by_version[0]
+                return False, (f"未找到完整的 CUDA {version} 运行库，缺少：" + "、".join(missing))
+
             os.makedirs(cfg.softwareInvalidPath, exist_ok=True)
             gpu_config_path = os.path.join(cfg.softwareInvalidPath, "gpu_env_config.json")
             data = {}
@@ -1422,8 +1941,6 @@ class Settings(QWidget):
                 ]
             else:
                 cudnn_dll_paths = ["libcudnn.so.9"]
-            if "x64" in cudnn_path and "12." not in cudnn_path:
-                return False, "请选择包含 12.x 的路径"
             for item in cudnn_dll_paths:
                 item_path = os.path.join(cudnn_path, item)
                 if not os.path.exists(item_path):
@@ -1440,21 +1957,30 @@ class Settings(QWidget):
             cfg.update_gpu_env()
             return True, ""
 
-        gpu_env_card = MultiConfigSoftwareCard(
+        gpu_memory_card = MultiConfigSoftwareCard(
             name="GPU",
             icon={"symbol": "🎮", "gradient": ["#06b6d4", "#0284c7"]},
-            description="CUDA / cuDNN 路径与显存设置",
+            description="显存预算设置",
             fields=[
                 {
                     "key":       "vram",
                     "label":     "显存预算",
                     "type":      "combo",
                     "cfg_item":  cfg.gpuMemoryLimit,
-                    "options":   ["8 GB", "12 GB", "16 GB", "24 GB"],
-                    "value_map": {"8": "8 GB", "12": "12 GB", "16": "16 GB", "24": "24 GB"},
-                    "save_map": {"8 GB": "8", "12 GB": "12", "16 GB": "16", "24 GB": "24"},
-                    "hint": "最大显存用于指导算法成功运行"
+                    "default":   "自动",
+                    "options":   ["自动", "8 GB", "12 GB", "16 GB", "24 GB"],
+                    "value_map": {"Auto": "自动", "8": "8 GB", "12": "12 GB", "16": "16 GB", "24": "24 GB"},
+                    "save_map": {"自动": "Auto", "8 GB": "8", "12 GB": "12", "16 GB": "16", "24 GB": "24"},
+                    "hint": "最大显存用于指导算法成功运行，“自动”按检测到的显存设置"
                 },
+            ],
+            parent=self,
+        )
+        gpu_env_card = MultiConfigSoftwareCard(
+            name="GPU",
+            icon={"symbol": "🎮", "gradient": ["#06b6d4", "#0284c7"]},
+            description="CUDA / cuDNN 路径设置",
+            fields=[
                 {
                     "key":         "cuda",
                     "label":       "CUDA",
@@ -1479,32 +2005,47 @@ class Settings(QWidget):
                 },
             ],
             parent=self,
+            borderless=True,
+            show_header=False,
         )
-        self.software_cards = [ffmpeg_card, gpu_env_card]
-        for card in self.software_cards:
-            group.addCard(card=card)
+        self.gpu_env_card = gpu_env_card
+        self.software_cards = [ffmpeg_card, gpu_memory_card]
+        group.addCard(card=ffmpeg_card)
+        group.addCard(card=gpu_memory_card)
 
         return group
     
     def _create_general_settings(self):
         settings_cards = []
         settings = CustomGroupBox(title=self.tr("⚙️ 通用设置"))
-        
-        auto_start_switch = ToggleSwitch()
-        auto_start_switch.setActive(cfg.get(cfg.autoStartup))
-        auto_start_switch.toggled.connect(lambda flag: cfg.set(cfg.autoStartup, flag))
-        auto_start_card = CustomCardGroupWidget(title=self.tr("开机自启动"), content=self.tr("系统启动时自动运行程序（开发中）"), parent=self)
-        auto_start_card.addWidget(auto_start_switch, stretch=0)
-        auto_start_card.setSeparatorVisible(True)
-        settings_cards.append(auto_start_card)
+        version_card = CustomCardGroupWidget(title=self.tr("当前版本"), content=self.tr("版本 v{0}").format(VERSION), parent=self)
+        update_status_label = QLabel(version_card)
+        update_status_label.setStyleSheet("color: #606060;")
+        update_status_label.hide()
+        version_card.textLayout.addWidget(update_status_label)
 
-        auto_update_switch = ToggleSwitch()
-        auto_update_switch.setActive(cfg.get(cfg.autoUpdate))
-        auto_update_switch.toggled.connect(lambda flag: cfg.set(cfg.autoUpdate, flag))
-        auto_update_card = CustomCardGroupWidget(title=self.tr("自动更新"), content=self.tr("自动检查并安装新版本（开发中）"), parent=self)
-        auto_update_card.addWidget(auto_update_switch, stretch=0)
-        auto_update_card.setSeparatorVisible(True)
-        settings_cards.append(auto_update_card)
+        check_update_btn = QPushButton(self.tr("检查更新"))
+        check_update_btn.setStyleSheet(self._btn_style(bg="#4f46e5", hover="#4338ca", color="white"))
+        setFont(check_update_btn, 12, QFont.Bold)
+
+        github_download_btn = QPushButton(self.tr("GitHub 下载"))
+        github_download_btn.setStyleSheet(self._btn_style(bg="#f3f4f6", hover="#d1d5db"))
+        setFont(github_download_btn, 12, QFont.Bold)
+        github_download_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(GITHUB_RELEASES_URL)))
+        github_download_btn.hide()
+
+        quark_download_btn = QPushButton(self.tr("夸克网盘"))
+        quark_download_btn.setStyleSheet(self._btn_style(bg="#f3f4f6", hover="#d1d5db"))
+        setFont(quark_download_btn, 12, QFont.Bold)
+        quark_download_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(QUARK_RELEASES_URL)))
+        quark_download_btn.hide()
+
+        check_update_btn.clicked.connect(lambda: self._check_for_updates(update_status_label, check_update_btn, github_download_btn, quark_download_btn))
+        version_card.addWidget(check_update_btn)
+        version_card.addWidget(github_download_btn)
+        version_card.addWidget(quark_download_btn)
+        version_card.setSeparatorVisible(True)
+        settings_cards.append(version_card)
 
         self.cache_line_edit = QLineEdit()
         self.cache_line_edit.setText(cfg.get(cfg.cachePath))
@@ -1556,6 +2097,42 @@ class Settings(QWidget):
             settings.addCard(card=card)
 
         return settings
+
+    def _check_for_updates(
+        self,
+        status_label: QLabel,
+        check_button: QPushButton,
+        github_button: QPushButton,
+        quark_button: QPushButton,
+    ):
+        status_label.setText(self.tr("正在检查更新…"))
+        status_label.show()
+        check_button.setEnabled(False)
+        github_button.hide()
+        quark_button.hide()
+
+        worker = ReleaseCheckWorker(VERSION)
+        self._release_check_controls = (status_label, check_button, github_button, quark_button)
+        worker.signals.finished.connect(self._on_release_check_finished)
+        self._release_check_worker = worker
+        QThreadPool.globalInstance().start(worker)
+
+    @Slot(bool, str, str)
+    def _on_release_check_finished(self, has_update: bool, latest_version: str, error: str):
+        self._release_check_worker = None
+        status_label, check_button, github_button, quark_button = self._release_check_controls
+        self._release_check_controls = None
+        check_button.setEnabled(True)
+        if error:
+            logger.error("Failed to check for PowerTools updates: %s", error)
+            status_label.setText(self.tr("检查更新失败：{0}").format(error))
+            return
+        if has_update:
+            status_label.setText(self.tr("发现新版本 v{0}，可以下载").format(latest_version))
+            github_button.show()
+            quark_button.show()
+            return
+        status_label.setText(self.tr("已经是最新版本"))
     
     def _create_chevron_btn(self, panel: ModelVariantPanel):
         btn = ChevronButton()
@@ -1632,19 +2209,29 @@ class Settings(QWidget):
             lambda switch=switch, badge=badge, capability=capability, panel=panel:
             self._on_update_requested(switch=switch, badge=badge, capability=capability, panel=panel)
         )
+        panel.modelDownloadRequested.connect(
+            lambda media_type, model_name, switch=switch, badge=badge, capability=capability, panel=panel:
+            self._on_model_download_requested(
+                switch=switch,
+                badge=badge,
+                capability=capability,
+                panel=panel,
+                media_type=media_type,
+                model_name=model_name,
+            )
+        )
         panel.modelStatusChanged.connect(
-            lambda available, switch=switch, reminder=update_reminder:
-            reminder.set_available(available and switch.isActive())
+            lambda available, switch=switch, reminder=update_reminder, panel=panel:
+            reminder.set_available((available and switch.isActive()) or panel.has_missing_required_model_files())
         )
         switch.toggled.connect(
             lambda flag, reminder=update_reminder, panel=panel:
-            reminder.set_available(flag and panel.has_update())
+            reminder.set_available((flag and panel.has_update()) or panel.has_missing_required_model_files())
         )
-        # update_reminder.clicked.connect(
-        #     lambda switch=switch, badge=badge, capability=capability, panel=panel:
-        #     self._on_update_requested(switch=switch, badge=badge, capability=capability, panel=panel)
-        # )
         chevron = self._create_chevron_btn(panel)
+        update_reminder.clicked.connect(
+            lambda btn=chevron, panel=panel: self._toggle_chevron(btn, panel)
+        )
         card = CustomCardGroupWidget(
             title=f"{self.tr(capability['title'])}",
             content=self.tr(capability["description"]),
@@ -1657,7 +2244,7 @@ class Settings(QWidget):
         card.vBoxLayout.addWidget(panel)
         card.setSeparatorVisible(True)
         # 初始化可更新提醒的可见性
-        update_reminder.set_available(switch.isActive() and panel.has_update())
+        update_reminder.set_available((switch.isActive() and panel.has_update()) or panel.has_missing_required_model_files())
         return card
     
     def _create_performance_settings(self):
@@ -1689,19 +2276,6 @@ class Settings(QWidget):
         task_parallel_number_card.addWidget(task_parallel_number_combox, stretch=0)
         task_parallel_number_card.setSeparatorVisible(True)
         performance_settings_cards.append(task_parallel_number_card)
-
-        hardware_optimization_combox = ComboBox()
-        current_hardware = cfg.get(cfg.hardwareOptimizationType)
-        setFont(hardware_optimization_combox, 14)
-        hardware_optimization_combox.addItems(["Auto", "CPU", "GPU"])
-        index = hardware_optimization_combox.findText(current_hardware)
-        if index >= 0:
-            hardware_optimization_combox.setCurrentIndex(index)
-        hardware_optimization_combox.currentTextChanged.connect(self._on_hardware_type_changed)
-        hardware_optimization_card = CustomCardGroupWidget(title=self.tr("硬件加速"), content=self.tr("设置硬件加速类型"), parent=self)
-        hardware_optimization_card.addWidget(hardware_optimization_combox, stretch=0)
-        hardware_optimization_card.setSeparatorVisible(True)
-        performance_settings_cards.append(hardware_optimization_card)
 
         cpu_compatibility_combox = ComboBox()
         current_cpu_compatibility = cfg.get(cfg.cpuCompatibilityMode)
@@ -1800,6 +2374,37 @@ class Settings(QWidget):
             disable_on_failure=False
         )
 
+    def _on_model_download_requested(
+        self,
+        switch: ToggleSwitch,
+        badge: StatusBadge,
+        capability: dict,
+        panel: ModelVariantPanel,
+        media_type: str,
+        model_name: str,
+    ):
+        model_dirs = capability.get("media", {}).get(media_type, {}).get(model_name, [])
+        if not model_dirs:
+            panel.refresh()
+            return
+        title = model_presentation(capability["key"], model_name).get("title", model_name)
+        missing_files = panel.missing_required_files_for_model(media_type, model_name)
+        missing_dirs = missing_model_dirs(cfg.get(cfg.localAIModelDeps), panel.get_variant(), model_dirs)
+        model_files = missing_files
+        is_single_file_download = bool(model_files) and not missing_dirs
+        self._start_model_init(
+            switch=switch,
+            badge=badge,
+            capability=capability,
+            panel=panel,
+            busy_text=self.tr("模型文件下载中…") if is_single_file_download else self.tr("模型下载中…"),
+            dialog_title=self.tr("正在下载模型文件...") if is_single_file_download else self.tr("正在下载模型..."),
+            disable_on_failure=False,
+            model_dirs=model_dirs,
+            model_title=title,
+            model_files=model_files,
+        )
+
     def _start_model_init(
             self,
             switch: ToggleSwitch,
@@ -1808,19 +2413,24 @@ class Settings(QWidget):
             panel: ModelVariantPanel,
             busy_text: str,
             dialog_title: str,
-            disable_on_failure: bool
+            disable_on_failure: bool,
+            model_dirs: Optional[list[str]] = None,
+            model_title: str = "",
+            model_files: Optional[list[str]] = None,
         ):
-        model_dirs = panel.model_dirs()
+        model_dirs = list(panel.model_dirs() if model_dirs is None else model_dirs)
         if not model_dirs:
             switch.setActive(False)
-            self._save_badge_status(badge=badge, text=self.tr("未配置模型"), color="#ef4444")
+            self._save_badge_status(badge=badge, text=self.tr("未选择模型"), color="#ef4444")
             MessageBox(
                 title=self.tr("提醒"),
-                content=self.tr("该能力尚未配置可下载的模型目录，请升级软件版本"),
+                content=self.tr("请至少勾选一个包含模型目录的模型"),
                 parent=self.window()
             ).exec()
             return
         variant = panel.get_variant()
+        if model_files is None:
+            model_files = missing_model_files(cfg.get(cfg.localAIModelDeps), variant, model_dirs)
         self._save_badge_status(badge=badge, text=busy_text, color="#60a5fa")
 
         progress_dialog = InitProgressDialog(title=dialog_title, variant=variant, parent=self)
@@ -1832,14 +2442,23 @@ class Settings(QWidget):
             variant=variant,
             use_mirror=panel.use_mirror(),
             model_dirs=model_dirs,
-            title=capability["title"],
+            model_files=model_files,
+            title=model_title or capability["title"],
             parent=progress_dialog
         )
         worker.signals.progress.connect(progress_dialog.append_log)
         worker.signals.download_progress.connect(progress_dialog.set_download_progress)
         worker.signals.finished.connect(
             lambda ok, msg, switch=switch, badge=badge, progress_dialog=progress_dialog, panel=panel:
-            self._on_init_finished(ok, msg, switch, badge, progress_dialog, panel, disable_on_failure)
+            self._on_init_finished(
+                ok,
+                msg,
+                switch,
+                badge,
+                progress_dialog,
+                panel,
+                disable_on_failure,
+            )
         )
         InternalTaskManager.get_pool().start(worker)
 
@@ -1857,10 +2476,11 @@ class Settings(QWidget):
             badge: StatusBadge, 
             progress_dialog: InitProgressDialog,
             panel: ModelVariantPanel,
-            disable_on_failure: bool = True
+            disable_on_failure: bool = True,
         ):
         if ok:
-            panel.refresh()
+            for model_panel in self.ai_capability_panels.values():
+                model_panel.refresh()
             if switch.isActive():
                 self._save_badge_status(badge=badge, text=self.tr("已启用"), color="#22c55e")
             else:
@@ -1877,22 +2497,18 @@ class Settings(QWidget):
             progress_dialog.append_log(f"\n❌ 错误信息：{error}")
             progress_dialog.progress.setRange(0, 1)
 
-    def _on_hardware_type_changed(self, value: str):
-        cfg.set(cfg.hardwareOptimizationType, value)
-        if value == "CPU":
-            variant = "cpu"
-        elif value == "GPU":
-            variant = "gpu"
-        else:
-            variant = "gpu" if detect_gpu_available() else "cpu"
+    def _on_hardware_variant_changed(self, variant: str):
         deps_path = cfg.get(cfg.localAIModelDeps)
         missing = []
         for capability in AI_CAPABILITIES:
             if not cfg.get(getattr(cfg, capability["cfg_attr"])):
                 continue
             panel = self.ai_capability_panels.get(capability["key"])
-            media_types = panel.selected_media_types() if panel else None
-            lost = missing_model_dirs(deps_path, variant, capability_dirs(capability["key"], media_types))
+            lost = missing_model_dirs(
+                deps_path,
+                variant,
+                panel.model_dirs() if panel else capability_dirs(capability["key"]),
+            )
             if lost:
                 missing.append(f"{capability['title']} ({'、'.join(lost)})")
         if missing:

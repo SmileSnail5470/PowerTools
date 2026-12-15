@@ -1,0 +1,24 @@
+id: nvidia-cuda13
+name: NVIDIA CUDA 13
+description: GTX 16、RTX 20–50 系列，需较新驱动
+impl: cuda
+hal_api: 1
+version: 0.4.0-r1
+channel: stable
+platform: win_amd64
+python_abi: cp312
+core: {kind: shared, version: "1.32.0", component: ort-core-1.32.0-cp312-win_amd64}
+plugin: cuda-plugin-0.4.0-cu13-win_amd64
+components:
+  - cuda13-runtime-13.5-win_amd64
+  - cudnn-9.29.0-cu13-win_amd64
+  - cupy-cuda13x-14.2.0-cp312-win_amd64
+model_variant: gpu
+supports_local_runtime: true
+requires:
+  vendor: nvidia
+  sass_archs: ["7.5", "8.0", "8.6", "8.9", "12.0"]
+  min_driver_cuda: 13000
+score: {base: 70}
+model_policy: {force_cpu: []}
+probe: {atol: 0.01}

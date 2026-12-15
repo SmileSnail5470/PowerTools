@@ -13,6 +13,7 @@ from app.ui.common.config import cfg
 from app.ui.widgets.watermark_interactive_widget import AreaSelectorDialog
 from app.ui.widgets.watermark_manual_select_widget import WatermarkMaskTool
 from app.ui.widgets.video_object_detector_widget import VideoFrameCanvas, VideoObjectDetectorWidget
+from app.ui.widgets.toggle_switch_widget import ToggleSwitch
 from app.workers.watermark_remove import VideoTrackingParams
 from app.utils.image_io import open_video_capture
 
@@ -204,6 +205,8 @@ class WatermarkDetectSettings(QWidget):
     watermarkAIDetectPosBoxes = Signal(list)             # 水印检测范围 boxes -- 正提示框
     watermarkAIDetectNegBoxes = Signal(list)             # 水印检测范围 boxes -- 负提示框
     watermarkAIDetectConfidence = Signal(float)          # 水印置信度
+    watermarkAITextDetectionResultMode = Signal(str)     # 文字检测分割模式/检测模式
+    enableHighResTitleDetectChanged = Signal(bool)
     videoWatermarkTrackingData = Signal(object)          # 跟踪数据（VideoTrackingParams 实例）
 
 
@@ -276,8 +279,7 @@ class WatermarkDetectSettings(QWidget):
         detection_modes = (
             ("semantic_detect", self.tr("语义识别"), self.tr("按文本描述识别"), "🧠", "#EDE9FE"),
             ("space_detect", self.tr("框选区域"), self.tr("手动框选水印"), "🎯", "#DBEAFE"),
-            ("subtitle", self.tr("字幕"), self.tr("识别字幕"), "💬", "#FCE7F3"),
-            ("text_watermark", self.tr("文字水印"), self.tr("识别文字水印"), "🔤", "#DCFCE7"),
+            ("text_watermark", self.tr("文字"), self.tr("识别文字"), "🔤", "#DCFCE7"),
             ("general_watermark", self.tr("通用检测"), self.tr("检测 Logo 等内容"), "✨", "#FEF3C7"),
         )
         for mode, title, description, icon, icon_color in detection_modes:
@@ -383,8 +385,9 @@ class WatermarkDetectSettings(QWidget):
                 chip_layout.setSpacing(12)
                 text_map = (
                     (self.tr("水印"), "watermark"),
+                    (self.tr("半透明水印"), "semi-transparent watermark"),
+                    (self.tr("透明水印"), "transparent watermark"),
                     (self.tr("字幕"), "subtitle"),
-                    (self.tr("水印和字幕"), "watermark,subtitle"),
                 )
                 for label, prompt in text_map:
                     chip = QPushButton(label)
@@ -409,13 +412,72 @@ class WatermarkDetectSettings(QWidget):
             self.mode_parameters_stack.addWidget(page)
             self.mode_parameters[mode] = page
         self.confidence_container = self._create_confidence_widget()
+
+        self.text_detection_result_container = QWidget()
+        text_detection_result_layout = QVBoxLayout(self.text_detection_result_container)
+        text_detection_result_layout.setContentsMargins(0, 0, 0, 0)
+        text_detection_result_layout.setSpacing(6)
+        text_detection_result_title = self.create_label_group(self.tr("检测结果模式"), None)
+        text_detection_result_layout.addWidget(text_detection_result_title)
+        text_detection_result_cards_layout = QHBoxLayout()
+        text_detection_result_cards_layout.setContentsMargins(0, 0, 0, 0)
+        text_detection_result_cards_layout.setSpacing(8)
+        self.segment_result_card = OptionCard(
+            self.tr("分割模式"),
+            self.tr("按文字轮廓生成分割区域"),
+            icon="✂️",
+            icon_color="#DBEAFE",
+        )
+        self.segment_result_card.setFixedSize(150, 64)
+        self.segment_result_card.selected = True
+        self.segment_result_card.update_style()
+        self.segment_result_card.clicked.connect(lambda: self._select_text_detection_result_mode("segment"))
+        self.detection_result_card = OptionCard(
+            self.tr("检测模式"),
+            self.tr("按文字检测框生成区域"),
+            icon="🔍",
+            icon_color="#EDE9FE",
+        )
+        self.detection_result_card.setFixedSize(150, 64)
+        self.detection_result_card.clicked.connect(lambda: self._select_text_detection_result_mode("detection"))
+        text_detection_result_cards_layout.addWidget(self.segment_result_card)
+        text_detection_result_cards_layout.addWidget(self.detection_result_card)
+        text_detection_result_layout.addLayout(text_detection_result_cards_layout)
+        self.text_detection_result_container.setVisible(False)
+
         self.detection_settings_container = QWidget()
         detection_settings_layout = QVBoxLayout(self.detection_settings_container)
         detection_settings_layout.setContentsMargins(0, 0, 0, 0)
         detection_settings_layout.setSpacing(6)
+        detection_settings_layout.addWidget(self.text_detection_result_container)
         detection_settings_layout.addWidget(self.mode_parameters_stack)
         detection_settings_layout.addWidget(self.confidence_container)
         parameters_layout.addWidget(self.detection_settings_container)
+
+        self.high_res_detect_container = QWidget()
+        high_res_detect_layout = QVBoxLayout(self.high_res_detect_container)
+        high_res_detect_layout.setContentsMargins(0, 0, 0, 0)
+        high_res_detect_layout.setSpacing(6)
+
+        high_res_detect_title = QLabel(self.tr("大图精细模式"))
+        setFont(high_res_detect_title, 13, QFont.DemiBold)
+        high_res_detect_title.setStyleSheet("color: #2c3e50; background: transparent;")
+        high_res_detect_hint = QLabel(self.tr("1.5K 及以上图片将切分子图检测"))
+        setFont(high_res_detect_hint, 10)
+        high_res_detect_hint.setStyleSheet("color: #888888; background: transparent;")
+        high_res_detect_hint.setWordWrap(True)
+
+        self.high_res_detect_switch = ToggleSwitch(parent=self.high_res_detect_container, on_color="#667eea")
+        self.high_res_detect_switch.setActive(False, animated=True)
+        self.high_res_detect_switch.toggled.connect(self._on_high_res_detect_toggled)
+
+        high_res_detect_controls = QHBoxLayout()
+        high_res_detect_controls.setContentsMargins(0, 0, 0, 0)
+        high_res_detect_controls.addWidget(high_res_detect_hint, 1)
+        high_res_detect_controls.addWidget(self.high_res_detect_switch, 0, Qt.AlignmentFlag.AlignRight)
+        high_res_detect_layout.addWidget(high_res_detect_title)
+        high_res_detect_layout.addLayout(high_res_detect_controls)
+        parameters_layout.addWidget(self.high_res_detect_container)
 
         self.video_format_container.setVisible(False)
         self.video_strategy_container.setVisible(False)
@@ -477,7 +539,25 @@ class WatermarkDetectSettings(QWidget):
         self.main_layout.addWidget(self.card)
 
         self._select_detection_mode("semantic_detect", update_height=False)
+        self._select_text_detection_result_mode("segment")
         self._select_video_detection_strategy("tracking")
+
+    def _on_high_res_detect_toggled(self, checked: bool) -> None:
+        if not checked:
+            self.enableHighResTitleDetectChanged.emit(False)
+            return
+
+        dialog = MessageBox(
+            title=self.tr("大图精细模式提醒"),
+            content=self.tr("针对 1.5K 及以上分辨率图片会切分子图检测以提高检测精度，但处理时间可能增加。是否继续开启？"),
+            parent=self.window(),
+        )
+        dialog.yesButton.setText(self.tr("继续开启"))
+        dialog.cancelButton.setText(self.tr("关闭开关"))
+        if dialog.exec():
+            self.enableHighResTitleDetectChanged.emit(True)
+            return
+        self.high_res_detect_switch.setActive(False)
 
     def _create_area_button(self):
         button = QPushButton(self.tr("🖼 水印区域选择"))
@@ -746,14 +826,20 @@ class WatermarkDetectSettings(QWidget):
         self.update_layout_height()
 
     def _select_detection_mode(self, mode, update_height=True):
+        mode_changed = getattr(self, "current_detection_mode", None) != mode
         self.current_detection_mode = mode
         for key, card in self.detection_mode_cards.items():
             card.selected = key == mode
             card.update_style()
 
+        self.high_res_detect_container.setVisible(mode != "space_detect")
+        if mode_changed:
+            self.high_res_detect_switch.setActive(False)
+
         self.mode_parameters_stack.setCurrentWidget(self.mode_parameters[mode])
         self.mode_parameters_stack.updateGeometry()
         self.confidence_container.setVisible(mode in ("semantic_detect", "space_detect"))
+        self.text_detection_result_container.setVisible(mode == "text_watermark")
         self.watermarkDetectType.emit("ai_detect")
         self.watermarkAIDetectMethod.emit(mode)
         self.watermarkAIDetectPosBoxes.emit([])
@@ -761,6 +847,13 @@ class WatermarkDetectSettings(QWidget):
         self._update_tracking_visibility(update_height=False)
         if update_height:
             self.update_layout_height()
+
+    def _select_text_detection_result_mode(self, mode):
+        self.segment_result_card.selected = mode == "segment"
+        self.segment_result_card.update_style()
+        self.detection_result_card.selected = mode == "detection"
+        self.detection_result_card.update_style()
+        self.watermarkAITextDetectionResultMode.emit(mode)
 
     def _select_watermark_format(self, watermark_format, is_dynamic):
         self.static_format_card.selected = not is_dynamic

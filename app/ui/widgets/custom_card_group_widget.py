@@ -109,8 +109,10 @@ class CustomGroupBox(QWidget):
             }
             QGroupBox::title {
                 subcontrol-origin: padding;
+                subcontrol-position: top left;
                 padding: 0 10px;
                 left: 16px;
+                top: 8px;
             }
         """)
 
@@ -128,11 +130,17 @@ class StyleCard(QFrame):
     UpdateLicenseInfo = Signal()
 
     ICON_MAP = {
+        "#667eea": "✨",
+        "#e3fb93": "🧽",
+        "#f97316": "🎯",
         "#4facfe": "✏️",
         "#f093fb": "🧠",
         "#a18cd1": "⚖️",
         "#84fab0": "🍃",
         "#fbc2eb": "🪣",
+        "#edf108": "🧼",
+        "#2980b9": "🎞️",
+        "#9b59b6": "🎬",
     }
 
     MODEL_FREE = "free"

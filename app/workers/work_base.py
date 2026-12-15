@@ -1,15 +1,10 @@
-from app.ui.common.config import cfg
-from app.ui.common.utils import get_file_type, global_backend_info_cache
+from app.ui.common.utils import get_file_type
 
 
 def _resolve_hardware_variant() -> str:
-    hw_type = cfg.get(cfg.hardwareOptimizationType)
-    if hw_type == "CPU":
-        return "cpu"
-    if hw_type == "GPU":
-        return "gpu"
-    status, _ = global_backend_info_cache.get()
-    return "gpu" if "GPU" in status else "cpu"
+    from app.hal.runtime import get_runtime
+    return get_runtime().model_variant()
+
 
 class _PicklableParams:
     def __init__(self, params):

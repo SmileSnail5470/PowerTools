@@ -18,7 +18,7 @@ from app.algorithms.visible_watermark_removal.params_config import (
     VideoMaskConfig,
     VideoWatermarkRemoveConfig,
 )
-from app.algorithms.private.object_segmentation.image.inference import ObjectSegmentationInference
+from app.algorithms.private.object_segmentation.inference import create_inference
 
 logger = logging.getLogger("VideoObjectDetectorWorker")
 
@@ -42,7 +42,8 @@ def segment_video_frame(
     hw = _resolve_hardware_variant()
     model_dir = os.path.join(deps_path, hw, "object_segmentation")
 
-    inference = ObjectSegmentationInference(
+    inference = create_inference(
+        "image",
         model_dir=model_dir,
         low_memory=True,
         threshold=threshold,
@@ -81,7 +82,6 @@ class VideoObjectDetectorWorker(BaseWorker):
             sr_segment_onnx_path=os.path.join(onnx_model_dir, "sr_segment.encmodel"),
             pt_segment_onnx_path=os.path.join(onnx_model_dir, "pt_segment.encmodel"),
             text_detection_onnx_path=os.path.join(onnx_model_dir, "pp_ocr_det.encmodel"),
-            yolo_detection_onnx_path=os.path.join(onnx_model_dir, "yolo.encmodel"),
             segment_onnx_dir=segment_model_dir,
         )
         inpaint_paths = InpaintModelPaths(

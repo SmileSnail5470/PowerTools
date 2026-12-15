@@ -34,6 +34,17 @@ def isWin11():
     return sys.platform == 'win32' and sys.getwindowsversion().build >= 22000
 
 
+def resolve_gpu_memory_limit(value) -> str:
+    if str(value) != "Auto":
+        return str(value)
+    try:
+        from app.hal.hardware import primary_gpu_memory_gb
+        detected = primary_gpu_memory_gb()
+    except Exception:
+        detected = 0
+    return str(detected) if detected > 0 else "16"
+
+
 def update_ffmpeg_path(path: str):
     if not path:
         return
@@ -64,13 +75,15 @@ class Config(QConfig):
     # 软件设置
     ffmpeg_path = ConfigItem("SoftwareSettings", "FFmpegPath", softwareInvalidPath, FolderValidator())
     # 显卡环境配置
-    gpuMemoryLimit = OptionsConfigItem("SoftwareSettings", "GPUMemoryLimit", "16", OptionsValidator(["8", "12", "16", "24"]))
+    gpuMemoryLimit = OptionsConfigItem("SoftwareSettings", "GPUMemoryLimit", "Auto", OptionsValidator(["Auto", "8", "12", "16", "24"]))
     cudaPath = ConfigItem("SoftwareSettings", "CUDAPath", softwareInvalidPath, FolderValidator())
     cudnnPath = ConfigItem("SoftwareSettings", "CUDNNPath", softwareInvalidPath, FolderValidator())
 
     # 本地AI设置
     default_deps_path = os.path.join(pathlib.Path.home(), "PowerToolsResources", "resources", "deps")
-    localAIModelDeps = ConfigItem("LocalAISettings", "LocalAIModelDeps", default_deps_path, FolderValidator())    
+    localAIModelDeps = ConfigItem("LocalAISettings", "LocalAIModelDeps", default_deps_path, FolderValidator())
+    # 硬件加速组件目录，留空表示 <AI模型路径>/accel
+    accelComponentsPath = ConfigItem("LocalAISettings", "AccelComponentsPath", "")
     localWatermarkAddEnabled = ConfigItem("LocalAISettings", "LocalWatermarkAddEnabled", False, BoolValidator())
     localWatermarkRemoveEnabled = ConfigItem("LocalAISettings", "LocalWatermarkRemoveEnabled", False, BoolValidator())
     localTextExtractEnabled = ConfigItem("LocalAISettings", "LocalTextExtractEnabled", False, BoolValidator())
@@ -81,7 +94,12 @@ class Config(QConfig):
     # 高级设置
     logLevel = OptionsConfigItem("AdvancedSettings", "LogLevel", "INFO", OptionsValidator(["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]))
     taskParallelNumber = OptionsConfigItem("AdvancedSettings", "TaskParallelNumber", 1, OptionsValidator([1, 2, 4, 8, 16]), restart=True)
+    # 旧配置项（Auto/CPU/GPU），仅用于迁移到 accelBackend
     hardwareOptimizationType = OptionsConfigItem("AdvancedSettings", "HardwareOptimizationType", "Auto", OptionsValidator(["Auto", "CPU", "GPU"]))
+    # 硬件加速后端："auto" | "cpu" | 加速卡片 id（如 nvidia-cuda13），重启后生效
+    accelBackend = ConfigItem("AdvancedSettings", "AccelBackend", "auto", restart=True)
+    # OpenVINO / TensorRT-RTX 编译缓存（会把加密模型的编译结果写入磁盘），默认关闭
+    accelCompileCache = ConfigItem("AdvancedSettings", "AccelCompileCache", False, BoolValidator(), restart=True)
     cpuCompatibilityMode = OptionsConfigItem("AdvancedSettings", "CPUCompatibilityMode", "Auto", OptionsValidator(["Auto", "Enable", "Disable"]))
 
     def __init__(self):
@@ -89,6 +107,7 @@ class Config(QConfig):
         self.params = self.toDict()
         self._config_file = os.path.join(pathlib.Path.home(), ".PowerTools", "settings.json")
         self._load_config()
+        self._migrate_accel_backend()
         self._init_connect()
         self._update_gpu_env()
         
@@ -98,8 +117,14 @@ class Config(QConfig):
         self.ffmpeg_path.valueChanged.connect(update_ffmpeg_path)
         os.environ["POWERTOOLS_LOCAL_AI_MODEL_DEPS"] = self.get(self.localAIModelDeps)
         self.localAIModelDeps.valueChanged.connect(lambda path: os.environ.update({"POWERTOOLS_LOCAL_AI_MODEL_DEPS": path}))
-        os.environ["POWERTOOLS_GPU_MEMORY_LIMIT"] = str(self.get(self.gpuMemoryLimit))
-        self.gpuMemoryLimit.valueChanged.connect(lambda value: os.environ.update({"POWERTOOLS_GPU_MEMORY_LIMIT": str(value)}))
+        os.environ["POWERTOOLS_GPU_MEMORY_LIMIT"] = resolve_gpu_memory_limit(self.get(self.gpuMemoryLimit))
+        self.gpuMemoryLimit.valueChanged.connect(lambda value: os.environ.update({"POWERTOOLS_GPU_MEMORY_LIMIT": resolve_gpu_memory_limit(value)}))
+
+    def _migrate_accel_backend(self):
+        raw = self.get_local_settings().get("AdvancedSettings", {})
+        if "AccelBackend" not in raw and raw.get("HardwareOptimizationType") == "CPU":
+            self.accelBackend.value = "cpu"
+            self.params = self.toDict()
 
     def update_gpu_env(self):
         self._update_gpu_env()
