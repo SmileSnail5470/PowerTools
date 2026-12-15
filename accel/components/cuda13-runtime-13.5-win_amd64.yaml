@@ -1,0 +1,17 @@
+# CUDA 13 runtime subset for the CUDA 13 plugin and cupy-cuda13x (consolidated nvidia/cu13 layout).
+id: cuda13-runtime-13.5-win_amd64
+kind: native_libs
+platform: win_amd64
+license: "NVIDIA CUDA EULA (redistributable, Attachment A)"
+sources:
+  - {type: pypi, package: nvidia-cuda-runtime, version: 13.5.37, file_match: win_amd64,
+     include: ["nvidia/cu13/bin/x86_64/cudart64_13.dll", "*LICENSE*"]}
+  - {type: pypi, package: nvidia-cublas, version: 13.8.0.4, file_match: win_amd64,
+     include: ["nvidia/cu13/bin/x86_64/cublas64_13.dll", "nvidia/cu13/bin/x86_64/cublasLt64_13.dll"]}
+  - {type: pypi, package: nvidia-cuda-nvrtc, version: 13.5.37, file_match: win_amd64,
+     include: ["nvidia/cu13/bin/x86_64/*.dll"]}
+manifest:
+  python_path: ["."]
+  dll_dirs: ["nvidia/cu13/bin/x86_64"]
+  preload: ["nvidia/cu13/bin/x86_64/cudart64_13.dll", "nvidia/cu13/bin/x86_64/cublasLt64_13.dll",
+            "nvidia/cu13/bin/x86_64/cublas64_13.dll", "nvidia/cu13/bin/x86_64/nvrtc64_130_0.dll"]

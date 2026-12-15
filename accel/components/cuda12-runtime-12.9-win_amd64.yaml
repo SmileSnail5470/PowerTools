@@ -1,0 +1,19 @@
+# CUDA 12.9 runtime subset needed by the CUDA 12 plugin and cupy-cuda12x:
+# cudart, cuBLAS/cuBLASLt (static imports of the plugin) and NVRTC (plugin + cupy kernels).
+# curand is not referenced by the plugin; cufft is a separate optional component.
+id: cuda12-runtime-12.9-win_amd64
+kind: native_libs
+platform: win_amd64
+license: "NVIDIA CUDA EULA (redistributable, Attachment A)"
+sources:
+  - {type: pypi, package: nvidia-cuda-runtime-cu12, version: 12.9.79, file_match: win_amd64,
+     include: ["nvidia/cuda_runtime/bin/*.dll", "*/License.txt", "*LICENSE*"]}
+  - {type: pypi, package: nvidia-cublas-cu12, version: 12.9.1.4, file_match: win_amd64,
+     include: ["nvidia/cublas/bin/cublas64_12.dll", "nvidia/cublas/bin/cublasLt64_12.dll"]}
+  - {type: pypi, package: nvidia-cuda-nvrtc-cu12, version: 12.9.86, file_match: win_amd64,
+     include: ["nvidia/cuda_nvrtc/bin/*.dll"]}
+manifest:
+  python_path: ["."]
+  dll_dirs: ["nvidia/cuda_runtime/bin", "nvidia/cublas/bin", "nvidia/cuda_nvrtc/bin"]
+  preload: ["nvidia/cuda_runtime/bin/cudart64_12.dll", "nvidia/cublas/bin/cublasLt64_12.dll",
+            "nvidia/cublas/bin/cublas64_12.dll", "nvidia/cuda_nvrtc/bin/nvrtc64_120_0.dll"]

@@ -1,0 +1,17 @@
+# Fallback route for amd-gpu (design 4.1): an onnxruntime-directml core replacing the CPU core.
+# Used only if the DirectML plugin does not pass validation; see accel/backends/amd-gpu.yaml.
+id: ort-directml-1.24.4-cp312-win_amd64
+kind: ort_core
+platform: win_amd64
+python_abi: cp312
+license: "MIT"
+sources:
+  - type: pypi
+    package: onnxruntime-directml
+    version: 1.24.4
+    file_match: cp312-cp312-win_amd64
+    include: ["onnxruntime/*", "onnxruntime_directml-1.24.4.dist-info/*"]
+    exclude: ["onnxruntime/transformers/*", "onnxruntime/tools/*", "onnxruntime/quantization/*",
+              "onnxruntime/datasets/*", "onnxruntime/backend/*", "*/__pycache__/*"]
+manifest:
+  python_path: ["."]
