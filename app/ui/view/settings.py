@@ -1834,12 +1834,12 @@ class Settings(QWidget):
         software_settings = self._create_software_settings()
         content_layout.addWidget(software_settings)
 
-        local_ai_settings = self._create_local_ai_settings()
-        content_layout.addWidget(local_ai_settings)
-
         self.accel_settings = AccelSettingsGroup(parent=self, local_runtime_settings=self.gpu_env_card)
         self.accel_settings.activeVariantChanged.connect(self._on_hardware_variant_changed)
         content_layout.addWidget(self.accel_settings)
+
+        local_ai_settings = self._create_local_ai_settings()
+        content_layout.addWidget(local_ai_settings)
 
         performance_settings = self._create_performance_settings()
         content_layout.addWidget(performance_settings)

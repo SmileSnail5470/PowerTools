@@ -109,8 +109,10 @@ class CustomGroupBox(QWidget):
             }
             QGroupBox::title {
                 subcontrol-origin: padding;
+                subcontrol-position: top left;
                 padding: 0 10px;
                 left: 16px;
+                top: 8px;
             }
         """)
 
