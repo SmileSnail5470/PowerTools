@@ -1,6 +1,7 @@
 import ctypes
 import logging
 import os
+import re
 import sys
 from dataclasses import dataclass
 from app.hal.paths import AccelLayout, read_json
@@ -14,6 +15,24 @@ _ATTACHED_KEY = "powertools.hal.ep_attached"
 
 class BackendUnavailable(Exception):
     pass
+
+
+_DRIVER_HINTS = {
+    "nvcuda.dll": "未找到 NVIDIA 显卡驱动（nvcuda.dll），请安装或更新 NVIDIA 驱动",
+    "nvml.dll": "未找到 NVIDIA 显卡驱动（nvml.dll），请安装或更新 NVIDIA 驱动",
+}
+
+
+def describe_load_error(exc):
+    text = str(exc)
+    missing = re.findall(r'depends on "([^"]+)" which is missing', text)
+    for name in missing:
+        hint = _DRIVER_HINTS.get(name.lower())
+        if hint:
+            return hint
+    if missing:
+        return f"加速组件缺少依赖库 {', '.join(missing)}，请重新下载该组件"
+    return f"加载加速组件失败：{text}"
 
 
 @dataclass
@@ -121,7 +140,7 @@ class Backend:
             ort.register_execution_provider_library(name, library)
         except Exception as exc:
             if "already registered" not in str(exc).lower():
-                raise BackendUnavailable(f"register_execution_provider_library failed: {exc}") from exc
+                raise BackendUnavailable(describe_load_error(exc)) from exc
         devices = [d for d in ort.get_ep_devices() if d.ep_name == self.ep_name]
         if not devices:
             raise BackendUnavailable(f"{self.ep_name} registered but no supported device was found")

@@ -74,7 +74,8 @@ def _download(url, cache_dir, expected_sha):
     os.makedirs(cache_dir, exist_ok=True)
     name = os.path.basename(url.split("?")[0]).replace("%2F", "_")
     path = os.path.join(cache_dir, name)
-    if not (os.path.exists(path) and expected_sha and sha256_file(path) == expected_sha):
+    cached = os.path.exists(path) and (not expected_sha or sha256_file(path) == expected_sha)
+    if not cached:
         log(f"  downloading {url}")
         tmp = path + ".part"
         req = urllib.request.Request(url, headers={"User-Agent": "powertools-accel-build"})
@@ -114,7 +115,12 @@ def _fetch_source(src, cache_dir, allow_unpinned):
     if kind == "url":
         sha = src.get("sha256") or ""
         if not sha and src.get("github_asset"):
-            sha = _github_asset_digest(src["github_asset"])
+            try:
+                sha = _github_asset_digest(src["github_asset"])
+            except Exception as exc:
+                if not allow_unpinned:
+                    raise
+                log(f"  warning: could not read the release digest ({exc}); continuing unpinned")
         if not sha and not allow_unpinned:
             raise SystemExit(f"no sha256 for {src['url']} (set sha256 or use --allow-unpinned)")
         path, sha = _download(src["url"], cache_dir, sha)
