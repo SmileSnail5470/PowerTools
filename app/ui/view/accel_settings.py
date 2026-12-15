@@ -169,9 +169,9 @@ class AccelCard(QFrame):
             setFont(badge, 10, QFont.DemiBold)
             badge.setStyleSheet(
                 f"color: {foreground}; background: {background}; "
-                "border-radius: 6px; padding: 2px 7px;"
+                "border-radius: 10px; padding: 4px 8px;"
             )
-            head.addWidget(badge, 0)
+            head.addWidget(badge, 0, alignment=Qt.AlignmentFlag.AlignVCenter)
         layout.addLayout(head)
 
         desc = QLabel(status.description)
@@ -303,7 +303,6 @@ class AccelSettingsGroup(CustomGroupBox):
         self.local_runtime_settings_panel = None
 
         self.hardware_card = CustomCardGroupWidget(title=self.tr("检测到的硬件"), content=self.tr("正在检测…"), parent=self)
-        self.hardware_card.setContentWordWrap(True)
         self.hardware_badge = self._add_title_badge(
             self.hardware_card,
             self.tr("● 检测中"),
@@ -322,7 +321,6 @@ class AccelSettingsGroup(CustomGroupBox):
         refresh_btn.setToolTip(self.tr("刷新硬件与组件目录"))
         refresh_btn.setStyleSheet(_button_style(False))
         refresh_btn.clicked.connect(lambda: self.refresh(refresh_catalog=True, refresh_hardware=True))
-        self.hardware_card.addWidget(QLabel(self.tr("使用：")), 0)
         self.hardware_card.addWidget(self.backend_combo, 0)
         self.hardware_card.addWidget(refresh_btn, 0)
         self.hardware_card.setSeparatorVisible(True)
@@ -378,7 +376,7 @@ class AccelSettingsGroup(CustomGroupBox):
         self.hardware_badge.setText(f"● {text}")
         self.hardware_badge.setStyleSheet(
             f"color: {foreground}; background: {background}; border: 1px solid {border}; "
-            "border-radius: 10px; padding: 2px 7px;"
+            "border-radius: 10px; padding: 2px 4px;"
         )
 
     def _create_local_runtime_card(self):
