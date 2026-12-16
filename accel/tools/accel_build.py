@@ -278,8 +278,6 @@ def _load_private_key(path=None):
     data = os.environ.get("CATALOG_SIGN_KEY", "") if not path else open(path, "rb").read()
     if not data:
         raise SystemExit("signing key missing: set CATALOG_SIGN_KEY or pass --key")
-    if b"\n" not in data:
-        data = data.replace(b"\\r\\n", b"\n").replace(b"\\n", b"\n").replace(b"\\r", b"\n")
     try:
         return serialization.load_pem_private_key(data, password=None)
     except ValueError as exc:
