@@ -270,7 +270,7 @@ class Tutorial(QWidget):
             GuideCard(
                 FIF.SPEED_HIGH,
                 self.tr("硬件加速"),
-                self.tr("启动时自动检测硬件。支持 CPU、NVIDIA CUDA 12/13 及 AMD/Intel 显卡，按「硬件加速」结果配置。"),
+                self.tr("启动时自动检测硬件。支持 CPU、NVIDIA CUDA 12/13、AMD 显卡、Intel 显卡。按「硬件加速」结果配置。"),
                 tip=self.tr("推荐配置"),
                 tags=(self.tr("自动检测"), self.tr("CPU / GPU")),
                 actions=(
