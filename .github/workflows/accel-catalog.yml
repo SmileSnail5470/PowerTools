@@ -1,7 +1,7 @@
 name: Accel catalog
 
 # Generates catalog.json from accel/backends/*.yaml and the published component metadata,
-# signs it with Ed25519 (secret CATALOG_SIGN_KEY) and publishes it to the HF repo.
+# signs it with Ed25519 (PKCS#8 PEM secret CATALOG_SIGN_KEY) and publishes it to the HF repo.
 # The "accel-stable" environment should require manual approval.
 on:
   workflow_dispatch:
