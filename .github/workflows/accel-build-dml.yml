@@ -49,10 +49,17 @@ jobs:
       - name: Collect binaries
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force build/ep-directml | Out-Null
-          Get-ChildItem ep-amdgpu/build -Recurse -Include directx-backend.dll,DirectML.dll | Copy-Item -Destination build/ep-directml
+          $destination = "build/ep-directml"
+          New-Item -ItemType Directory -Force $destination | Out-Null
+          $plugin = Get-ChildItem ep-amdgpu/build -Recurse -File -Filter directx-ep.dll | Select-Object -First 1
+          if (-not $plugin) { throw "directx-ep.dll not built" }
+          Copy-Item $plugin.FullName (Join-Path $destination "directx-backend.dll")
+          foreach ($name in @("DirectML.dll", "D3D12Core.dll")) {
+            $runtimeDll = Join-Path $plugin.DirectoryName $name
+            if (-not (Test-Path -LiteralPath $runtimeDll -PathType Leaf)) { throw "$name not built" }
+            Copy-Item $runtimeDll -Destination $destination
+          }
           Copy-Item ep-amdgpu/LICENSE build/ep-directml/LICENSE
-          if (-not (Test-Path build/ep-directml/directx-backend.dll)) { throw "directx-backend.dll not built" }
       - name: Package component
         shell: bash
         run: |
