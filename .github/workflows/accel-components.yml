@@ -3,9 +3,6 @@ name: Accel components
 # Builds trimmed acceleration component zips (accel/components/*.yaml), smoke-tests them on
 # Windows, uploads them to the HF repo and keeps them as artifacts (for the offline cloud-drive packages).
 on:
-  push:
-    branches: [main]
-    paths: ["accel/components/**", "accel/tools/**"]
   workflow_dispatch:
     inputs:
       components:

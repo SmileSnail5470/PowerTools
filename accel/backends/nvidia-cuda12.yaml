@@ -1,6 +1,6 @@
 id: nvidia-cuda12
 name: NVIDIA CUDA 12
-description: GTX 10 / 16、RTX 20–50 系列
+description: GTX 10 / 16、RTX 20-50 系列
 impl: cuda
 hal_api: 1
 version: 0.4.0

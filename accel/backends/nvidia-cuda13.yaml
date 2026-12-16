@@ -1,6 +1,6 @@
 id: nvidia-cuda13
 name: NVIDIA CUDA 13
-description: GTX 16、RTX 20–50 系列，需较新驱动
+description: GTX 16、RTX 20-50 系列，需较新驱动
 impl: cuda
 hal_api: 1
 version: 0.4.0
