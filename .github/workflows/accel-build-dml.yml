@@ -52,6 +52,16 @@ jobs:
         shell: cmd
         working-directory: ep-amdgpu
         run: |
+          echo ===== Check PATH =====
+          echo %PATH%
+          echo ===== Check Ninja =====
+          where ninja
+          ninja --version
+          echo ===== Check MSVC =====
+          where cl
+          echo ===== Check CMake =====
+          cmake --version
+  
           pip install -r requirements.txt
           build.bat --config Release --use_dml --onnxrt_home "%ORT_HOME%" --cmake_generator Ninja --parallel --compile_no_warning_as_error
       - name: Collect binaries
