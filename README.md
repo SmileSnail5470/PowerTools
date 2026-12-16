@@ -1,122 +1,121 @@
 # PowerTools
 
 <p align="center">
-  <img src="app/ui/resources/images/logo.png" width="120" alt="PowerTools Logo" />
+  <img src="app/ui/resources/images/logo.png" width="120" alt="PowerTools">
+</p>
+
+<h3 align="center">AI 图像与视频处理工具集</h3>
+
+<p align="center">
+  水印处理 · 智能消除 · 图像编辑 · 图像修复 · OCR
 </p>
 
 <p align="center">
-  <strong>图像处理工具集</strong> · 水印 · 截图 · OCR · 图像编辑
+  集成多种 AI 图像与视频处理能力，支持本地模型运行和多种硬件加速。
 </p>
 
 <p align="center">
-  为创意工作一站式解决图片相关需求，支持 Windows、macOS
+  <a href="https://github.com/SmileSnail5470/PowerTools/releases"><strong>下载最新版本</strong></a>
+  · <a href="https://github.com/SmileSnail5470/PowerTools/issues">反馈问题</a>
 </p>
 
----
+## 核心功能
 
-## 界面预览
+<table>
+  <thead>
+    <tr>
+      <th>分类</th>
+      <th>功能</th>
+      <th>能力</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td rowspan="3">水印处理</td>
+      <td>可见水印移除</td>
+      <td>图片、视频水印移除</td>
+    </tr>
+    <tr>
+      <td>可见水印添加</td>
+      <td>文字、图片水印</td>
+    </tr>
+    <tr>
+      <td>盲水印</td>
+      <td>图片、视频盲水印添加、提取和去除</td>
+    </tr>
+    <tr>
+      <td rowspan="2">图像处理</td>
+      <td>智能图像编辑</td>
+      <td>提示词驱动的编辑、局部重绘与内容替换</td>
+    </tr>
+    <tr>
+      <td>图像修复</td>
+      <td>修复、增强和超分辨率</td>
+    </tr>
+    <tr>
+      <td>文字处理</td>
+      <td>OCR</td>
+      <td>图片文字识别及导出</td>
+    </tr>
+    <tr>
+      <td>辅助工具</td>
+      <td>常用工具箱</td>
+      <td>图片拆分、裁剪及结果合成</td>
+    </tr>
+  </tbody>
+</table>
 
-应用左侧导航切换功能，右侧为参数与预览区域。
+### 效果展示
 
-| 主页 | 水印添加 | 水印移除 | OCR |
-|------|----------|----------|----------|
-| [![主页](docs/screenshots/home.png)](docs/screenshots/home.png) | [![水印添加](docs/screenshots/watermark-add.png)](docs/screenshots/watermark-add.png) | [![水印移除](docs/screenshots/watermark-remove.png)](docs/screenshots/watermark-remove.png) | [![文字识别](docs/screenshots/ocr.png)](docs/screenshots/ocr.png) |
+以下为各项能力的真实效果素材占位。补充素材时请使用可公开的实际输入与输出，不以软件操作截图或录屏代替处理效果。
 
----
-**QQ交流群**：1080076113
-## 开发进度与更新计划
-### 🛠 进行中
-- **视频盲水印去除**
+| 能力 | 效果素材 |
+|---|---|
+| 可见水印移除（图片） | `【待补充：处理前 / 处理后对比图】` |
+| 可见水印移除（视频） | `【待补充：处理前 / 处理后效果片段】` |
+| 可见水印添加 | `【待补充：添加前 / 添加后对比图】` |
+| 盲水印添加、提取与去除 | `【待补充：嵌入、提取或去除效果示例】` |
+| 智能图像编辑 | `【待补充：编辑前 / 编辑后对比图】` |
+| 图像修复 | `【待补充：修复前 / 修复后对比图】` |
+| OCR | `【待补充：原图及识别结果示例】` |
+| 常用工具箱 | `【待补充：拆分、裁剪及合成结果示例】` |
 
-### 📌 未来计划
-- ✅ 支持 GPU 加速，提升处理速度（8G显存也可以流程运行。个别场景：针对满屏幕水印，视频分辨率大于720的，需要8-16G显存）
-- ✅ 优化视频去水印效果
-- ✅ 视频支持字幕提取和去除
-- ✅ 图片盲水印去除去除
+视频修复相关模型的状态以软件界面提示为准。
+
+## 硬件支持
+
+软件启动时会探测硬件、检查组件状态并进行自检，再选择可用后端。
+
+| 后端 | 适用硬件 | 平台 |
+|---|---|---|
+| CPU | 通用处理器 | Windows / macOS |
+| NVIDIA CUDA 12 | 满足软件探测架构与驱动要求的 NVIDIA GPU | Windows x64 |
+| NVIDIA CUDA 13 | 满足软件探测架构与驱动要求的较新 NVIDIA GPU | Windows x64 |
+| AMD 显卡 | 支持的 AMD / DirectX 12 显卡及部分其他显卡 | Windows x64 |
+| Intel 显卡 | 支持的 Intel CPU / GPU / NPU | Windows x64 |
 
 
-## 安装
+## 安装与使用
 
-### 配置 GPU 环境（可选）
-- 安装 [cuda 12.x 版本](https://developer.nvidia.com/cuda/toolkit) + [cudnn 9.x](https://developer.nvidia.com/cudnn) 版本
-- ***CUDA*** 配置：将 ***CUDA bin*** 目录添加到软件【设置】页面 ***GPU*** 环境配置项
-- ***cuDNN*** 配置：将 ***cdDNN bin*** 目录添加到软件【设置】页面 ***GPU*** 环境配置项
+1. 在 [GitHub Releases](https://github.com/SmileSnail5470/PowerTools/releases) 或 [夸克网盘](https://pan.quark.cn/s/82baadea041e) 下载对应系统的压缩包。
+2. 解压并双击启动 PowerTools 文件；首次运行时按 Windows 或 macOS 的安全提示操作。
+3. 进入「教程」页面，查看软件使用教程（可选）。
+4. 进入「设置」的「硬件加速」，根据软件自检结果安装配置硬件加速组件。
+5. 进入「设置」的「本地 AI 模型」，下载所需 CPU 或 GPU 模型。
+6. 从左侧导航选择功能，导入素材并开始处理。
 
-【**备注**】所配置的路径必须为 ***.dll*** 文件所在的绝对路径。若默认的 ***bin*** 目录下未包含 ***.dll*** 文件，程序将无法正常加载。此时请递归向下查找子目录，直至定位到真正的 ***.dll*** 存放目录，并以此目录作为环境变量的值。
+## 授权与许可
 
-### 下载 Release 安装包（推荐）
+| 类型 | 实际规则摘要 |
+|---|---|
+| Free | 使用随软件配置的免费许可证；部分模型或功能可能受到每日次数限制 |
+| Pro | 不受软件内置 Free 功能次数限制；使用上无任何限制 |
 
-在 [Releases](https://github.com/SmileSnail5470/PowerTools/releases) 页面提供各平台的安装包。
+具体以软件「授权」页面和实际下发的许可证为准。软件支持按天、月或年选择授权时长；当前购买价格、支付规则和免费试用资格以授权页面为准。
 
-| 平台 | 说明 |
-|------|------|
-| **Windows** | 下载压缩包，解压，双击运行 |
-| **macOS** | 下载压缩包，解压，双击运行 |
+许可证与设备绑定，换机器需要重新申请。软件可自动授权、查询订单或导入 `.lic` 文件激活。
 
-**步骤简述：**
+## 反馈
 
-1. 打开项目 [Releases](https://github.com/SmileSnail5470/PowerTools/releases) 页面  
-2. 选择最新版本，下载与您系统对应的安装包  
-3. 按上表完成安装或解压  
-4. 在解压目录中，双击启动 PowerTools
-
-**下载视频解析软件**
-- 下载 [`ffmpeg`](https://github.com/BtbN/FFmpeg-Builds/releases)，**下载包体积最大的**。在软件的设置页面设置【ffmpeg路径】为`ffmpeg`可执行文件所在的路径目录。例如设置`../ffmpeg/bin` 路径。
-
-**可选步骤（也可在设置页面开启对应功能，会自动下载模型文件）：**
-- 下载 【[CPU 模型-夸克网盘](https://pan.quark.cn/s/59c585f21160)】
-- 下载 【[GPU 模型-夸克网盘](https://pan.quark.cn/s/5e273ec49ecf)】
-
-下载完解压后，启动软件，导航到设置界面，设置【AI模型依赖路径】为解压后的路径父目录。例如下面的 `../deps` 目录下的结构是
-```bash
-.
-├── cpu
-│   ├── blind_watermark_addition
-│   ├── blind_watermark_remove
-│   ├── ocr
-│   ├── segment
-│   ├── video_inpainting
-│   └── visible_watermark_removal
-├── GPU
-│   ├── blind_watermark_addition
-│   ├── blind_watermark_remove
-│   ├── ocr
-│   ├── segment
-│   ├── video_inpainting
-│   └── visible_watermark_removal
-```
-![AI 模型依赖路径设置示例](docs/screenshots/models_path.png)
-
----
-
-## 结果预览
-
-### 水印添加
-
-| 可见水印添加 | 盲水印添加提取 |
-|------|----------|
-| [![可见水印添加](docs/results/visible-watermark-add.gif)](docs/results/visible-watermark-add.gif) | [![水盲水印添加提取](docs/results/blind-watermark.gif)](docs/screenshots/blind-watermark.gif) |
-
----
-
-### 水印移除
-
-| 可见水印移除 |
-|------|
-| [![可见水印移除](docs/results/visible-watermark-remove.gif)](docs/results/visible-watermark-remove.gif) |
-
----
-
-### 文字提取（OCR）
-
-| 文字提取 |
-|------|
-| [![OCR 识别](docs/results/ocr.gif)](docs/results/ocr.gif) |
-
----
-
-## 反馈与许可
-
-- 使用中如有问题或建议，欢迎通过仓库 **Issues** 或应用内「反馈」提交。
-
-感谢使用 **PowerTools**。
+- 提交问题：[GitHub Issues](https://github.com/SmileSnail5470/PowerTools/issues)
+- QQ 交流群：`1080076113`
