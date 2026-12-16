@@ -40,6 +40,10 @@ jobs:
           Expand-Archive ort.zip -DestinationPath ort
           "ORT_HOME=$((Get-ChildItem ort -Directory)[0].FullName)" | Out-File -Append $env:GITHUB_ENV
       - uses: ilammy/msvc-dev-cmd@v1
+      - name: Install Ninja
+        run: |
+          python -m pip install ninja
+          ninja --version
       - name: Build
         shell: cmd
         working-directory: ep-amdgpu
