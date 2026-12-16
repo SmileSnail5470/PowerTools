@@ -33,6 +33,7 @@ class GuideCard(SimpleCardWidget):
         icon: object,
         title: str,
         content: str,
+        tip: str = "",
         tags: tuple[str, ...] = (),
         actions: tuple[tuple[str, object, Callable[[], None]], ...] = (),
         parent=None,
@@ -73,6 +74,21 @@ class GuideCard(SimpleCardWidget):
         title_label.setWordWrap(True)
         header_layout.addWidget(icon_container, 0, Qt.AlignTop)
         header_layout.addWidget(title_label, 1, Qt.AlignVCenter)
+        if tip:
+            tip_label = QLabel(tip, self)
+            tip_label.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+            setFont(tip_label, fontSize=11, weight=QFont.DemiBold)
+            tip_label.setStyleSheet(
+                """
+                QLabel {
+                    color: #087f5b;
+                    background: #e8f7f1;
+                    border-radius: 10px;
+                    padding: 4px 9px;
+                }
+                """
+            )
+            header_layout.addWidget(tip_label, 0, Qt.AlignTop)
         layout.addLayout(header_layout)
 
         content_label = CaptionLabel(content, self)
@@ -226,19 +242,19 @@ class Tutorial(QWidget):
             GuideCard(
                 FIF.TILES,
                 self.tr("1 · 选择工具"),
-                self.tr("从左侧导航进入需要的功能。"),
+                self.tr("从左侧导航进入水印、OCR、图像编辑等功能；常用工具箱位于底部导航。"),
                 parent=self,
             ),
             GuideCard(
                 FIF.FOLDER,
                 self.tr("2 · 添加素材"),
-                self.tr("选择图片或视频，再按页面提示设置参数。"),
+                self.tr("选择图片、视频或目录，再按当前功能的页面提示设置参数。"),
                 parent=self,
             ),
             GuideCard(
                 FIF.PLAY,
                 self.tr("3 · 开始处理"),
-                self.tr("确认参数后提交任务，并在完成后检查结果。"),
+                self.tr("确认硬件、模型与参数后提交任务；任务完成后在预览区核对结果。"),
                 parent=self,
             ),
         ]
@@ -253,20 +269,11 @@ class Tutorial(QWidget):
         cards = [
             GuideCard(
                 FIF.SPEED_HIGH,
-                self.tr("GPU 加速"),
-                self.tr("AI 加速需 CUDA 12.x 与 cuDNN 9.x。安装后在设置中验证，需设置到 .dll 文件父目录。"),
-                tags=(self.tr("可选"), self.tr("NVIDIA")),
+                self.tr("硬件加速"),
+                self.tr("启动时自动检测硬件。支持 CPU、NVIDIA CUDA 12/13 及 AMD/Intel 显卡，按「硬件加速」结果配置。"),
+                tip=self.tr("推荐配置"),
+                tags=(self.tr("自动检测"), self.tr("CPU / GPU")),
                 actions=(
-                    (
-                        self.tr("CUDA"),
-                        FIF.DOWNLOAD,
-                        lambda: self._open_url(self.CUDA_URL),
-                    ),
-                    (
-                        self.tr("cuDNN"),
-                        FIF.DOWNLOAD,
-                        lambda: self._open_url(self.CUDNN_URL),
-                    ),
                     (
                         self.tr("设置"),
                         FIF.SETTING,
@@ -278,8 +285,9 @@ class Tutorial(QWidget):
             GuideCard(
                 FIF.ROBOT,
                 self.tr("本地 AI 模型"),
-                self.tr("在「本地AI设置」选择模型目录，再启用所需能力。若手动下载，将 CPU/GPU 目录放到模型目录下，并改为小写 cpu/gpu。"),
-                tags=(self.tr("按需下载"),),
+                self.tr("在「本地 AI 模型」选择 CPU 或 GPU、并按模型类型下载所需能力。手动下载需将 CPU/GPU 目录放到模型目录下，并改为小写 cpu/gpu。"),
+                tip=self.tr("按需下载"),
+                tags=(self.tr("CPU / GPU"),),
                 actions=(
                     (
                         self.tr("手动下载(可选)"),
@@ -298,6 +306,7 @@ class Tutorial(QWidget):
                 FIF.VIDEO,
                 self.tr("FFmpeg"),
                 self.tr("视频读写需要 FFmpeg，请选择其 bin 目录并完成验证。"),
+                tip=self.tr("视频必备"),
                 tags=(self.tr("视频任务"),),
                 actions=(
                     (
@@ -333,36 +342,43 @@ class Tutorial(QWidget):
             GuideCard(
                 FIF.ERASE_TOOL,
                 self.tr("水印移除"),
-                self.tr("自动检测或手动选区，选择模型后完成修复。"),
-                tags=(self.tr("水印去除"),),
+                self.tr("支持图片、视频可见水印移除，可自动检测或手动选区，再选择模型完成修复。"),
+                tags=(self.tr("图片"), self.tr("视频")),
                 parent=self,
             ),
             GuideCard(
                 FIF.DOCUMENT,
                 self.tr("文字提取"),
-                self.tr("设置语言与置信度，识别后校对低清晰度文字。"),
-                tags=(self.tr("文字提取"),),
+                self.tr("识别图片中的文字并导出结果；可在处理前确认素材和所需模型。"),
+                tags=(self.tr("OCR"),),
                 parent=self,
             ),
             GuideCard(
-                FIF.BROOM,
-                self.tr("暗印去除"),
-                self.tr("匹配暗印类型，可按需修复颜色与视频时序。"),
-                tags=(self.tr("暗印去除"),),
+                FIF.EMBED,
+                self.tr("盲水印"),
+                self.tr("支持盲水印的添加、提取和移除；图片与视频任务可在同一页面选择。"),
+                tags=(self.tr("盲水印"),),
                 parent=self,
             ),
             GuideCard(
                 FIF.BRUSH,
                 self.tr("图像编辑"),
-                self.tr("使用提示词和选区描述目标效果，建议小范围迭代。"),
-                tags=(self.tr("图像编辑"),),
+                self.tr("使用提示词、局部选区或内容替换描述目标效果，并从预览中核对修改。"),
+                tags=(self.tr("提示词"), self.tr("局部重绘")),
                 parent=self,
             ),
             GuideCard(
                 FIF.BRUSH,
                 self.tr("图像修复"),
-                self.tr("支持多种图像修复场景，可选微调修复提示词。"),
-                tags=(self.tr("图像修复"),),
+                self.tr("支持修复、增强与超分辨率等图像处理场景；部分能力会根据素材类型加载对应模型。"),
+                tags=(self.tr("修复"), self.tr("增强"), self.tr("超分")),
+                parent=self,
+            ),
+            GuideCard(
+                FIF.CUT,
+                self.tr("常用工具箱"),
+                self.tr("可按比例智能裁剪或自由裁剪图片和视频，并在裁剪后合成处理结果。"),
+                tags=(self.tr("媒体裁剪"), self.tr("结果合成")),
                 parent=self,
             ),
         ]
@@ -378,7 +394,7 @@ class Tutorial(QWidget):
             GuideCard(
                 FIF.SPEED_MEDIUM,
                 self.tr("合理设置并行数"),
-                self.tr("根据机器内存或显存设置任务并行数，建议 1。"),
+                self.tr("根据机器内存或显存设置任务并行数；显存较小或首次运行时建议从 1 开始。"),
                 actions=(
                     (
                         self.tr("调整设置"),
@@ -395,12 +411,19 @@ class Tutorial(QWidget):
                 tags=(self.tr("安全提示"),),
                 parent=self,
             ),
+            GuideCard(
+                FIF.CERTIFICATE,
+                self.tr("确认授权状态"),
+                self.tr("Free 与 Pro 的可用能力以「授权」页面和实际许可证为准。换机、激活或导入 lic 文件前请先核对设备标识。"),
+                tags=(self.tr("设备绑定"),),
+                parent=self,
+            ),
         ]
         return self._create_section(
             self.tr("使用建议"),
             self.tr("正式批处理前做好资源评估和素材备份。"),
             cards,
-            columns=2,
+            columns=3,
         )
 
     def _create_section(
