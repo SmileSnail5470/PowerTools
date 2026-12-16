@@ -1,119 +1,143 @@
 {
   "schema": 1,
-  "catalog_version": "2026.12.09.0",
+  "catalog_version": "2026.12.16.0750",
   "channel": "stable",
-  "min_app_version": "0",
-  "generated_at": "2026-12-09T08:40:15.245759+00:00",
+  "min_app_version": "2.0.3",
+  "generated_at": "2026-12-16T07:51:00.640634+00:00",
   "components": {
     "ort-core-1.32.0-cp312-win_amd64": {
       "kind": "ort_core",
       "platform": "win_amd64",
-      "size": 0,
-      "unpacked_size": 0,
-      "sha256": "",
-      "sources": [],
+      "size": 15812266,
+      "unpacked_size": 46720103,
+      "sha256": "26608d2753ae382532a0110cd64cc8da00a0bbb7b87dbf442fb5ffb71ad9f86a",
+      "sources": [
+        "hf://SmailSnail/PowerToolsAccel/components/ort-core-1.32.0-cp312-win_amd64/ort-core-1.32.0-cp312-win_amd64.zip"
+      ],
       "license": "MIT",
       "python_abi": "cp312"
     },
     "cuda-plugin-0.4.0-cu13-win_amd64": {
       "kind": "plugin_ep",
       "platform": "win_amd64",
-      "size": 0,
-      "unpacked_size": 0,
-      "sha256": "",
-      "sources": [],
+      "size": 153590556,
+      "unpacked_size": 201494098,
+      "sha256": "2690ff35c64e7fd40577d64b49aec47d883fd1a1249c754b572cce85aa49e0b9",
+      "sources": [
+        "hf://SmailSnail/PowerToolsAccel/components/cuda-plugin-0.4.0-cu13-win_amd64/cuda-plugin-0.4.0-cu13-win_amd64.zip"
+      ],
       "license": "MIT"
     },
     "cuda13-runtime-13.5-win_amd64": {
       "kind": "native_libs",
       "platform": "win_amd64",
-      "size": 0,
-      "unpacked_size": 0,
-      "sha256": "",
-      "sources": [],
+      "size": 472540124,
+      "unpacked_size": 668132654,
+      "sha256": "bd105d3b4788cf12e2fee140314a23177f622dc20256b8b06c8b7dec6436a01d",
+      "sources": [
+        "hf://SmailSnail/PowerToolsAccel/components/cuda13-runtime-13.5-win_amd64/cuda13-runtime-13.5-win_amd64.zip"
+      ],
       "license": "NVIDIA CUDA EULA (redistributable, Attachment A)"
     },
     "cudnn-9.29.0-cu13-win_amd64": {
       "kind": "native_libs",
       "platform": "win_amd64",
-      "size": 0,
-      "unpacked_size": 0,
-      "sha256": "",
-      "sources": [],
+      "size": 407656470,
+      "unpacked_size": 604008136,
+      "sha256": "4d3ae99893eb12847a0021baaae5f319fbed052564f6d354e92ca088826cf803",
+      "sources": [
+        "hf://SmailSnail/PowerToolsAccel/components/cudnn-9.29.0-cu13-win_amd64/cudnn-9.29.0-cu13-win_amd64.zip"
+      ],
       "license": "NVIDIA cuDNN SLA (redistributable)"
     },
     "cupy-cuda13x-14.2.0-cp312-win_amd64": {
       "kind": "python_pkg",
       "platform": "win_amd64",
-      "size": 0,
-      "unpacked_size": 0,
-      "sha256": "",
-      "sources": [],
+      "size": 36039335,
+      "unpacked_size": 63235100,
+      "sha256": "09faac5cdc8cc67b44527555a61294f53ee96bc9572ce475dbdb14ef727cb2f7",
+      "sources": [
+        "hf://SmailSnail/PowerToolsAccel/components/cupy-cuda13x-14.2.0-cp312-win_amd64/cupy-cuda13x-14.2.0-cp312-win_amd64.zip"
+      ],
       "license": "MIT",
       "python_abi": "cp312"
     },
     "cuda-plugin-0.4.0-cu12-win_amd64": {
       "kind": "plugin_ep",
       "platform": "win_amd64",
-      "size": 0,
-      "unpacked_size": 0,
-      "sha256": "",
-      "sources": [],
+      "size": 306169952,
+      "unpacked_size": 453898794,
+      "sha256": "f9f09228bcc2f1ab2fd9f62613fb96751ade4d40ba9d6d7daddee164698c5c45",
+      "sources": [
+        "hf://SmailSnail/PowerToolsAccel/components/cuda-plugin-0.4.0-cu12-win_amd64/cuda-plugin-0.4.0-cu12-win_amd64.zip"
+      ],
       "license": "MIT"
     },
     "cuda12-runtime-12.9-win_amd64": {
       "kind": "native_libs",
       "platform": "win_amd64",
-      "size": 0,
-      "unpacked_size": 0,
-      "sha256": "",
-      "sources": [],
+      "size": 629529241,
+      "unpacked_size": 958781739,
+      "sha256": "dd3ac516ccaa62491f9ffea5499287f38f4a943d1428e9f62ef5fd0f06c7dfaf",
+      "sources": [
+        "hf://SmailSnail/PowerToolsAccel/components/cuda12-runtime-12.9-win_amd64/cuda12-runtime-12.9-win_amd64.zip"
+      ],
       "license": "NVIDIA CUDA EULA (redistributable, Attachment A)"
     },
     "cudnn-9.10.2-cu12-win_amd64": {
       "kind": "native_libs",
       "platform": "win_amd64",
-      "size": 0,
-      "unpacked_size": 0,
-      "sha256": "",
-      "sources": [],
+      "size": 692954454,
+      "unpacked_size": 1007228688,
+      "sha256": "03b9e4bca7a757c93adcef73768b666d015341a52bc9b83090c7e1df63db452a",
+      "sources": [
+        "hf://SmailSnail/PowerToolsAccel/components/cudnn-9.10.2-cu12-win_amd64/cudnn-9.10.2-cu12-win_amd64.zip"
+      ],
       "license": "NVIDIA cuDNN SLA (redistributable)"
     },
     "cudnn-9.29.0-cu12-win_amd64": {
       "kind": "native_libs",
       "platform": "win_amd64",
-      "size": 0,
-      "unpacked_size": 0,
-      "sha256": "",
-      "sources": [],
+      "size": 695375981,
+      "unpacked_size": 1086350536,
+      "sha256": "d421ea50dc91492fe357d016e10338b0c59aaa4179897f460d9d76f238ed476c",
+      "sources": [
+        "hf://SmailSnail/PowerToolsAccel/components/cudnn-9.29.0-cu12-win_amd64/cudnn-9.29.0-cu12-win_amd64.zip"
+      ],
       "license": "NVIDIA cuDNN SLA (redistributable)"
     },
     "cupy-cuda12x-14.2.0-cp312-win_amd64": {
       "kind": "python_pkg",
       "platform": "win_amd64",
-      "size": 0,
-      "unpacked_size": 0,
-      "sha256": "",
-      "sources": [],
+      "size": 98832432,
+      "unpacked_size": 153972764,
+      "sha256": "de8919bbdfb1010287beaa29dbe63ad35c2aa97678a9d99e1e8ca3985d22430a",
+      "sources": [
+        "hf://SmailSnail/PowerToolsAccel/components/cupy-cuda12x-14.2.0-cp312-win_amd64/cupy-cuda12x-14.2.0-cp312-win_amd64.zip"
+      ],
       "license": "MIT",
       "python_abi": "cp312"
     },
-    "ep-openvino-1.8.1-win_amd64": {
+    "ep-openvino-1.9.0-win_amd64": {
       "kind": "plugin_ep",
       "platform": "win_amd64",
-      "size": 0,
-      "unpacked_size": 0,
-      "sha256": "",
-      "sources": [],
+      "size": 79786830,
+      "unpacked_size": 231842063,
+      "sha256": "b5e5e1fcb794d018d856ad0e0dac1c3089f0f8a8ae62c2c133b0a8cc444075f2",
+      "sources": [
+        "hf://SmailSnail/PowerToolsAccel/components/ep-openvino-1.9.0-win_amd64/ep-openvino-1.9.0-win_amd64.zip"
+      ],
       "license": "MIT / Apache-2.0 (OpenVINO), see third-party-programs.txt"
     },
-    "ep-directml-f66284f-win_amd64": {
+    "ep-directml-2d03869-win_amd64": {
       "kind": "plugin_ep",
       "platform": "win_amd64",
-      "size": 0,
-      "unpacked_size": 0,
-      "sha256": "",
-      "sources": [],
+      "size": 14706585,
+      "unpacked_size": 36197260,
+      "sha256": "f490df75e3a8502c46b203ff5d1f8c8c9fed28dd91cf1a4a7cc270b1d72fb969",
+      "sources": [
+        "hf://SmailSnail/PowerToolsAccel/components/ep-directml-2d03869-win_amd64/ep-directml-2d03869-win_amd64.zip"
+      ],
       "license": "MIT (DirectML.dll: Microsoft DirectML redistributable license)"
     }
   },
@@ -135,10 +159,10 @@
     {
       "id": "nvidia-cuda13",
       "name": "NVIDIA CUDA 13",
-      "description": "GTX 16、RTX 20–50 系列，需较新驱动",
+      "description": "GTX 16、RTX 20-50 系列，需较新驱动",
       "impl": "cuda",
       "hal_api": 1,
-      "version": "0.4.0-r1",
+      "version": "0.4.0",
       "channel": "stable",
       "platform": "win_amd64",
       "python_abi": "cp312",
@@ -179,10 +203,10 @@
     {
       "id": "nvidia-cuda12",
       "name": "NVIDIA CUDA 12",
-      "description": "GTX 10 / 16、RTX 20–50 系列",
+      "description": "GTX 10 / 16、RTX 20-50 系列",
       "impl": "cuda",
       "hal_api": 1,
-      "version": "0.4.0-r1",
+      "version": "0.4.0",
       "channel": "stable",
       "platform": "win_amd64",
       "python_abi": "cp312",
@@ -242,11 +266,11 @@
     },
     {
       "id": "intel-gpu",
-      "name": "Intel 显卡 / NPU（OpenVINO）",
+      "name": "Intel 显卡",
       "description": "Intel Arc 独显、Xe 核显、Core Ultra NPU",
       "impl": "openvino",
       "hal_api": 1,
-      "version": "1.8.1-r1",
+      "version": "1.9.0",
       "channel": "stable",
       "platform": "win_amd64",
       "python_abi": "cp312",
@@ -255,7 +279,7 @@
         "version": "1.32.0",
         "component": "ort-core-1.32.0-cp312-win_amd64"
       },
-      "plugin": "ep-openvino-1.8.1-win_amd64",
+      "plugin": "ep-openvino-1.9.0-win_amd64",
       "components": [],
       "model_variant": "gpu",
       "requires": {
@@ -293,11 +317,11 @@
     },
     {
       "id": "amd-gpu",
-      "name": "AMD / 通用显卡（DirectML）",
-      "description": "AMD Radeon；也适用于其它支持 DirectX 12 的显卡",
+      "name": "AMD / 通用显卡",
+      "description": "AMD Radeon、或其它支持 DirectX 12 的显卡",
       "impl": "directml",
       "hal_api": 1,
-      "version": "f66284f-r1",
+      "version": "2d03869",
       "channel": "stable",
       "platform": "win_amd64",
       "python_abi": "cp312",
@@ -306,7 +330,7 @@
         "version": "1.32.0",
         "component": "ort-core-1.32.0-cp312-win_amd64"
       },
-      "plugin": "ep-directml-f66284f-win_amd64",
+      "plugin": "ep-directml-2d03869-win_amd64",
       "components": [],
       "model_variant": "gpu",
       "requires": {
