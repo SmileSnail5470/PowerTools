@@ -275,7 +275,7 @@ def generate_catalog(meta_dirs, catalog_version, min_app_version="0", channel="s
 
 def _load_private_key(path=None):
     from cryptography.hazmat.primitives import serialization
-    data = os.environ.get("CATALOG_SIGN_KEY", "") if not path else open(path, "rb").read()
+    data = os.environ.get("CATALOG_SIGN_KEY", "").encode("utf-8") if not path else open(path, "rb").read()
     if not data:
         raise SystemExit("signing key missing: set CATALOG_SIGN_KEY or pass --key")
     try:
