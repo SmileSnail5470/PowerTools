@@ -83,9 +83,12 @@ def _child(card, version, spec, result_queue):
         reference = ort.InferenceSession(model, providers=["CPUExecutionProvider"]).run(None, feeds)
         max_diff = max(float(np.max(np.abs(a.astype(np.float32) - b.astype(np.float32)))) for a, b in zip(outputs, reference))
         result["max_diff"] = max_diff
-        atol = float(spec.get("atol", 1e-2))
+        # GPU EPs may compute in FP16 (OpenVINO GPU does by default), so the error grows with the output
+        # magnitude; scale the tolerance by the reference range instead of using a fixed absolute bound.
+        ref_scale = max(1.0, max(float(np.max(np.abs(b.astype(np.float32)))) for b in reference))
+        atol = float(spec.get("atol", 1e-2)) * ref_scale
         if not np.isfinite(max_diff) or max_diff > atol:
-            raise RuntimeError(f"output differs from CPU by {max_diff:.4g} (> {atol})")
+            raise RuntimeError(f"output differs from CPU by {max_diff:.4g} (> {atol:.4g})")
         result["device"] = backend.device_name()
         result["ok"] = True
     except Exception as exc:
