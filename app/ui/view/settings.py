@@ -1151,7 +1151,7 @@ class ModelVariantPanel(QWidget):
 
 
 class InitProgressDialog(QDialog):
-    def __init__(self, title="", variant: str = "cpu", parent=None):
+    def __init__(self, title="", variant: str = "cpu", parent=None, header_text=None):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setModal(True)
@@ -1175,7 +1175,7 @@ class InitProgressDialog(QDialog):
 
         header_layout = QHBoxLayout()
         variant_label = "GPU 加速" if variant == "gpu" else "CPU 优化"
-        title_label = QLabel(self.tr(f"🔧 正在初始化 {variant_label} 环境，请稍候…"))
+        title_label = QLabel(header_text or self.tr(f"🔧 正在初始化 {variant_label} 环境，请稍候…"))
         setFont(title_label, 14, QFont.Bold)
         title_label.setStyleSheet("color: #1f2937;")
         header_layout.addWidget(title_label)

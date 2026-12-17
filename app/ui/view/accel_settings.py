@@ -644,11 +644,28 @@ class AccelSettingsGroup(CustomGroupBox):
 
     def _reprobe(self, status):
         self._busy = True
+        from app.ui.view.settings import InitProgressDialog
+
+        dialog = InitProgressDialog(
+            title=self.tr("硬件加速自检"),
+            variant="gpu",
+            parent=self.window(),
+            header_text=self.tr(f"正在自检 {status.name}，请稍候…"),
+        )
+        dialog.disableCloseBtn()
+        dialog.append_log(self.tr("正在建立推理会话并与 CPU 结果比对…"))
+        dialog.show()
+        self._progress_dialog = dialog
         task = _PlainTask(self.service.reprobe, status.id)
 
         def done(ok, message, result):
             self._tasks.discard(task)
             self._busy = False
+            progress_dialog = self._progress_dialog
+            self._progress_dialog = None
+            if progress_dialog is not None:
+                progress_dialog.enableCloseBtn()
+                progress_dialog.close()
             if not ok:
                 MessageBox(title="自检失败", content=message, parent=self.window()).exec()
             elif not result.get("ok"):
