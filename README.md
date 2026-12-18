@@ -71,7 +71,7 @@
 
 | 原图 | 水印去除结果 |
 |---|---|
-| <img src="docs/ori/image_with_watermark.webp" width="360" alt="图片水印原图"> | <img src="docs/results/image_with_watermark_wm.webp" width="360" alt="图片水印去除结果"> |
+| <img src="docs/ori/image_with_watermark.webp" width="360" alt="图片水印原图"> | <img src="docs/results/image_with_watermark.webp" width="360" alt="图片水印去除结果"> |
 
 #### 可见水印移除（视频）
 
