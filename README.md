@@ -31,35 +31,35 @@
   </thead>
   <tbody>
     <tr>
-      <td rowspan="3">水印处理</td>
-      <td>可见水印移除</td>
+      <td rowspan="3">💧 水印处理</td>
+      <td>🧽 可见水印移除</td>
       <td>图片、视频水印移除</td>
     </tr>
     <tr>
-      <td>可见水印添加</td>
+      <td>✍️ 可见水印添加</td>
       <td>文字、图片水印</td>
     </tr>
     <tr>
-      <td>盲水印</td>
+      <td>🔏 盲水印</td>
       <td>图片、视频盲水印添加、提取和去除</td>
     </tr>
     <tr>
-      <td rowspan="2">图像处理</td>
-      <td>智能图像编辑</td>
+      <td rowspan="2">🖼️ 图像处理</td>
+      <td>✨ 智能图像编辑</td>
       <td>提示词驱动的编辑、局部重绘与内容替换</td>
     </tr>
     <tr>
-      <td>图像修复</td>
+      <td>🛠️ 图像修复</td>
       <td>修复、增强和超分辨率</td>
     </tr>
     <tr>
-      <td>文字处理</td>
-      <td>OCR</td>
+      <td>🔤 文字处理</td>
+      <td>🔎 OCR</td>
       <td>图片文字识别及导出</td>
     </tr>
     <tr>
-      <td>辅助工具</td>
-      <td>常用工具箱</td>
+      <td>🧰 辅助工具</td>
+      <td>✂️ 常用工具箱</td>
       <td>图片拆分、裁剪及结果合成</td>
     </tr>
   </tbody>
@@ -121,11 +121,11 @@
 
 | 后端 | 适用硬件 | 平台 |
 |---|---|---|
-| CPU | 通用处理器 | Windows / macOS |
-| NVIDIA CUDA 12 | 满足软件探测架构与驱动要求的 NVIDIA GPU | Windows x64 |
-| NVIDIA CUDA 13 | 满足软件探测架构与驱动要求的较新 NVIDIA GPU | Windows x64 |
-| AMD 显卡 | 支持的 AMD / DirectX 12 显卡及部分其他显卡 | Windows x64 |
-| Intel 显卡 | 支持的 Intel CPU / GPU / NPU | Windows x64 |
+| 🖥️ CPU | 通用处理器 | 🪟 Windows / 🍎 macOS |
+| 🟩 NVIDIA CUDA 12 | 满足软件探测架构与驱动要求的 NVIDIA GPU | 🪟 Windows x64 |
+| 🚀 NVIDIA CUDA 13 | 满足软件探测架构与驱动要求的较新 NVIDIA GPU | 🪟 Windows x64 |
+| 🔴 AMD 显卡 | 支持的 AMD / DirectX 12 显卡及部分其他显卡 | 🪟 Windows x64 |
+| 🔷 Intel 显卡 | 支持的 Intel CPU / GPU / NPU | 🪟 Windows x64 |
 
 
 ## 安装与使用
