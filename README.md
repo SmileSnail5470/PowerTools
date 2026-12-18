@@ -67,18 +67,56 @@
 
 ### 效果展示
 
-以下为各项能力的真实效果素材占位。补充素材时请使用可公开的实际输入与输出，不以软件操作截图或录屏代替处理效果。
+#### 可见水印移除（图片）
 
-| 能力 | 效果素材 |
+| 原图 | 水印去除结果 |
 |---|---|
-| 可见水印移除（图片） | `【待补充：处理前 / 处理后对比图】` |
-| 可见水印移除（视频） | `【待补充：处理前 / 处理后效果片段】` |
-| 可见水印添加 | `【待补充：添加前 / 添加后对比图】` |
-| 盲水印添加、提取与去除 | `【待补充：嵌入、提取或去除效果示例】` |
-| 智能图像编辑 | `【待补充：编辑前 / 编辑后对比图】` |
-| 图像修复 | `【待补充：修复前 / 修复后对比图】` |
-| OCR | `【待补充：原图及识别结果示例】` |
-| 常用工具箱 | `【待补充：拆分、裁剪及合成结果示例】` |
+| <img src="docs/ori/image_with_watermark.webp" width="360" alt="图片水印原图"> | <img src="docs/ori/image_with_watermark.webp" width="360" alt="图片水印去除结果占位"> |
+
+#### 可见水印移除（视频）
+
+| 原视频 | 水印去除结果（占位） |
+|---|---|
+| <video src="docs/ori/video_with_watermark_1.mp4" poster="docs/results/video_with_watermark_1_preview.jpg" controls width="360"></video> | <video src="docs/ori/video_with_watermark_1.mp4" poster="docs/results/video_with_watermark_1_preview.jpg" controls width="360"></video> |
+| <video src="docs/ori/video_with_watermark_2.mp4" poster="docs/results/video_with_watermark_2_preview.jpg" controls width="360"></video> | <video src="docs/ori/video_with_watermark_2.mp4" poster="docs/results/video_with_watermark_2_preview.jpg" controls width="360"></video> |
+
+#### 智能图像编辑
+
+| 原图 | 编辑结果 |
+|---|---|
+| <img src="docs/ori/image_edit.webp" width="360" alt="图像编辑原图"> | <img src="docs/results/image_edit.webp" width="360" alt="图像编辑结果"> |
+
+> 提示词：将蓝色框选区域内佩戴在抬起手腕上的棕色皮表带金属手表整体移除，并以与手臂肤色及明暗过渡一致的皮肤自然延续填补腕部区域；将红色框选区域内男生的蓬松金色头发改为黑色：黑色头发沿原有发丝走向与蓬松质感呈现完整的明暗层次，高光处为带微光泽的深灰色、阴影处为深黑色；将两处绿色框选区域内的衣服——画面左下左臂上的白色短袖袖口与右肩处的白色衣袖部分——换成灰色短袖亚麻睡衣：睡衣面料呈灰色，带有清晰的亚麻织纹与自然褶皱，袖口为宽松的短袖剪裁，边缘贴合无缝痕；蓝色、红色与绿色标注线不得渲染在图像中。
+
+#### 文生图
+
+| 文生图结果 |
+|---|
+| <img src="docs/ori/kawaii_cat_t2i_out.jpg" width="360" alt="文生图结果：可爱猫咪"> |
+
+> 提示词：A kawaii die-cut sticker of a chubby orange cat, featuring big sparkly eyes and a happy smile with paws raised in greeting and a heart-shaped pink nose. The design should have smooth rounded lines with black outlines and soft gradient shading with pink cheeks.
+
+#### OCR
+
+| 原图 / 检测结果占位 |
+|---|
+| <img src="docs/ori/ocr.webp" width="360" alt="OCR 原图及检测结果占位"> |
+
+#### 可见水印添加
+
+`【待补充：添加前图片】` → `【待补充：添加后图片】`
+
+#### 盲水印添加、提取与去除
+
+`【待补充：盲水印嵌入效果】` | `【待补充：盲水印提取效果】` | `【待补充：盲水印去除效果】`
+
+#### 图像修复
+
+`【待补充：修复前图片】` → `【待补充：修复后图片】`
+
+#### 常用工具箱
+
+`【待补充：拆分、裁剪及合成结果示例】`
 
 视频修复相关模型的状态以软件界面提示为准。
 
