@@ -1,14 +1,14 @@
 # DirectML plugin EP compiled from onnxruntime/onnxruntime-ep-amdgpu (src/directx) against core 1.32.0
 # by .github/workflows/accel-build-dml.yml. The workflow uploads the build as an artifact named
 # "ep-directml-<short sha>" which this source picks up.
-id: ep-directml-2d03869-win_amd64
+id: ep-directml-b2782b9-win_amd64
 kind: plugin_ep
 platform: win_amd64
 license: "MIT (DirectML.dll: Microsoft DirectML redistributable license)"
 build:
   workflow: accel-build-dml.yml
   repo: onnxruntime/onnxruntime-ep-amdgpu
-  commit: 2d03869c222d061f18818f0ce6a6ca895d66056e
+  commit: b2782b98472dc1c01a68eefd4b61832146239eeb
   ort_core: "1.32.0"
 sources:
   - {type: local, path: build/ep-directml, include: ["*.dll", "LICENSE*", "*.txt"]}

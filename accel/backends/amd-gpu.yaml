@@ -7,12 +7,12 @@ name: AMD / 通用显卡
 description: AMD Radeon、或其它支持 DirectX 12 的显卡
 impl: directml
 hal_api: 1
-version: 2d03869
+version: b2782b9
 channel: stable
 platform: win_amd64
 python_abi: cp312
 core: {kind: shared, version: "1.32.0", component: ort-core-1.32.0-cp312-win_amd64}
-plugin: ep-directml-2d03869-win_amd64
+plugin: ep-directml-b2782b9-win_amd64
 components: []
 model_variant: gpu
 requires: {vendor: [amd, nvidia, intel, qualcomm]}

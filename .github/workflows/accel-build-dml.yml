@@ -8,7 +8,7 @@ on:
       commit:
         description: "onnxruntime-ep-amdgpu commit"
         required: true
-        default: "f66284ff33cc495644ccaea2fc6169d71bcca924"
+        default: "b2782b98472dc1c01a68eefd4b61832146239eeb"
       ort_version:
         description: "ONNX Runtime core version"
         required: true
