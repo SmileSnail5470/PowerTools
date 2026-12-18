@@ -60,6 +60,8 @@ class OpenVINOBackend(Backend):
 
     def prepare_session(self, ort, sess_options, providers, provider_options):
         if sess_options is not None and providers and providers[0] == OPENVINO_EP:
+            # https://onnxruntime.ai/docs/execution-providers/OpenVINO-ExecutionProvider.html#onnxruntime-graph-level-optimization
+            sess_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
             opts = dict((provider_options or [{}])[0] or {})
             self.attach_once(sess_options, [self._ep_device], opts)
         return providers, provider_options

@@ -694,7 +694,6 @@ def clear_session_cache():
 
 
 def general_provider(enable_cuda_graph: bool = False, use_cpu: bool = False):
-    """``(providers, provider_options)`` for the active acceleration backend (see ``app.hal``)."""
     if use_cpu:
         return ["CPUExecutionProvider"], [{}]
     return get_runtime().provider_list(enable_cuda_graph=enable_cuda_graph)
