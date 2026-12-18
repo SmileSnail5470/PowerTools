@@ -71,14 +71,14 @@
 
 | 原图 | 水印去除结果 |
 |---|---|
-| <img src="docs/ori/image_with_watermark.webp" width="360" alt="图片水印原图"> | <img src="docs/ori/image_with_watermark.webp" width="360" alt="图片水印去除结果占位"> |
+| <img src="docs/ori/image_with_watermark.webp" width="360" alt="图片水印原图"> | <img src="docs/results/image_with_watermark_wm.webp" width="360" alt="图片水印去除结果"> |
 
 #### 可见水印移除（视频）
 
-| 原视频 | 水印去除结果（占位） |
+| 原视频 | 水印去除结果 |
 |---|---|
-| <video src="https://raw.githubusercontent.com/SmileSnail5470/PowerTools/feature/docs/ori/video_with_watermark_1.mp4" poster="https://raw.githubusercontent.com/SmileSnail5470/PowerTools/feature/docs/results/video_with_watermark_1_preview.jpg" controls preload="metadata" width="360"></video> | <video src="https://raw.githubusercontent.com/SmileSnail5470/PowerTools/feature/docs/ori/video_with_watermark_1.mp4" poster="https://raw.githubusercontent.com/SmileSnail5470/PowerTools/feature/docs/results/video_with_watermark_1_preview.jpg" controls preload="metadata" width="360"></video> |
-| <video src="https://raw.githubusercontent.com/SmileSnail5470/PowerTools/feature/docs/ori/video_with_watermark_2.mp4" poster="https://raw.githubusercontent.com/SmileSnail5470/PowerTools/feature/docs/results/video_with_watermark_2_preview.jpg" controls preload="metadata" width="360"></video> | <video src="https://raw.githubusercontent.com/SmileSnail5470/PowerTools/feature/docs/ori/video_with_watermark_2.mp4" poster="https://raw.githubusercontent.com/SmileSnail5470/PowerTools/feature/docs/results/video_with_watermark_2_preview.jpg" controls preload="metadata" width="360"></video> |
+| <img src="docs/ori/video_with_watermark_1.gif" width="360" alt="视频水印原视频效果"> | <img src="docs/ori/video_with_watermark_1.gif" width="360" alt="视频水印去除效果"> |
+| <img src="docs/ori/video_with_watermark_2.gif" width="360" alt="视频水印原视频效果"> | <img src="docs/ori/video_with_watermark_2.gif" width="360" alt="视频水印去除效果"> |
 
 #### 智能图像编辑
 
