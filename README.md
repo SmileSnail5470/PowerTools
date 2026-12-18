@@ -17,6 +17,7 @@
 <p align="center">
   <a href="https://github.com/SmileSnail5470/PowerTools/releases"><strong>下载最新版本</strong></a>
   · <a href="https://github.com/SmileSnail5470/PowerTools/issues">反馈问题</a>
+  · <strong>QQ 交流群：1080076113 </strong>
 </p>
 
 ## 核心功能
@@ -77,8 +78,8 @@
 
 | 原视频 | 水印去除结果 |
 |---|---|
-| <img src="docs/ori/video_with_watermark_1.gif" width="360" alt="视频水印原视频效果"> | <img src="docs/ori/video_with_watermark_1.gif" width="360" alt="视频水印去除效果"> |
-| <img src="docs/ori/video_with_watermark_2.gif" width="360" alt="视频水印原视频效果"> | <img src="docs/ori/video_with_watermark_2.gif" width="360" alt="视频水印去除效果"> |
+| <img src="docs/ori/video_with_watermark_1.gif" width="360" alt="视频水印原视频效果"> | <img src="docs/results/video_with_watermark_1.gif" width="360" alt="视频水印去除效果"> |
+| <img src="docs/ori/video_with_watermark_2.gif" width="360" alt="视频水印原视频效果"> | <img src="docs/results/video_with_watermark_2.gif" width="360" alt="视频水印去除效果"> |
 
 #### 智能图像编辑
 
