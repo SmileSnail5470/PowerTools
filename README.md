@@ -111,10 +111,9 @@
 
 #### 图像修复
 
-`【待补充：修复前图片】` → `【待补充：修复后图片】`
-
-
-视频修复相关模型的状态以软件界面提示为准。
+| 原图 | 图像超分结果 |
+|---|---|
+| <img src="docs/ori/lion1.jpeg" width="180" alt="OCR 原图"> | <img src="docs/results/lion1_restored.jpeg" width="640" alt="OCR 检测结果"> |
 
 ## 硬件支持
 
