@@ -75,10 +75,10 @@
 
 #### 可见水印移除（视频）
 
-| 原视频（点击预览播放） | 水印去除结果（占位） |
+| 原视频 | 水印去除结果（占位） |
 |---|---|
-| <a href="docs/ori/video_with_watermark_1.mp4"><img src="docs/results/video_with_watermark_1_preview.jpg" width="360" alt="视频 1 预览，点击播放"></a> | <a href="docs/ori/video_with_watermark_1.mp4"><img src="docs/results/video_with_watermark_1_preview.jpg" width="360" alt="视频 1 结果预览（占位），点击播放"></a> |
-| <a href="docs/ori/video_with_watermark_2.mp4"><img src="docs/results/video_with_watermark_2_preview.jpg" width="360" alt="视频 2 预览，点击播放"></a> | <a href="docs/ori/video_with_watermark_2.mp4"><img src="docs/results/video_with_watermark_2_preview.jpg" width="360" alt="视频 2 结果预览（占位），点击播放"></a> |
+| <video src="https://raw.githubusercontent.com/SmileSnail5470/PowerTools/feature/docs/ori/video_with_watermark_1.mp4" poster="https://raw.githubusercontent.com/SmileSnail5470/PowerTools/feature/docs/results/video_with_watermark_1_preview.jpg" controls preload="metadata" width="360"></video> | <video src="https://raw.githubusercontent.com/SmileSnail5470/PowerTools/feature/docs/ori/video_with_watermark_1.mp4" poster="https://raw.githubusercontent.com/SmileSnail5470/PowerTools/feature/docs/results/video_with_watermark_1_preview.jpg" controls preload="metadata" width="360"></video> |
+| <video src="https://raw.githubusercontent.com/SmileSnail5470/PowerTools/feature/docs/ori/video_with_watermark_2.mp4" poster="https://raw.githubusercontent.com/SmileSnail5470/PowerTools/feature/docs/results/video_with_watermark_2_preview.jpg" controls preload="metadata" width="360"></video> | <video src="https://raw.githubusercontent.com/SmileSnail5470/PowerTools/feature/docs/ori/video_with_watermark_2.mp4" poster="https://raw.githubusercontent.com/SmileSnail5470/PowerTools/feature/docs/results/video_with_watermark_2_preview.jpg" controls preload="metadata" width="360"></video> |
 
 #### 智能图像编辑
 
