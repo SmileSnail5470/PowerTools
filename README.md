@@ -100,14 +100,14 @@
 
 | 原图 | 检测结果 |
 |---|---|
-| <img src="docs/ori/ocr.webp" width="470" alt="OCR 原图"> | <img src="docs/results/ocr.png" width="640" alt="OCR 检测结果"> |
+| <img src="docs/ori/ocr.webp" width="400" alt="OCR 原图"> | <img src="docs/results/ocr.png" width="540" alt="OCR 检测结果"> |
 
 #### 盲水印添加提取
 
 | 输入图片 | 添加结果 | 提取结果 |
 |---|---|---|
-| <img src="docs/results/image_with_watermark.webp" width="360" alt="盲水印输入图片"> | <img src="docs/results/image_blind_wateramrk_add.webp" width="360" alt="盲水印添加结果"> | <img src="docs/results/image_blind_watermark_extract.webp" width="360" alt="盲水印提取结果"> |
-| <img src="docs/ori/video_with_watermark_2.gif" width="360" alt="盲水印输入视频"> | <img src="docs/results/video_blind_watermark_add.gif" width="360" alt="视频盲水印添加结果"> | <img src="docs/results/video_blind_watermark_extract.gif" width="360" alt="视频盲水印提取结果"> |
+| <img src="docs/results/image_with_watermark.webp" width="300" alt="盲水印输入图片"> | <img src="docs/results/image_blind_wateramrk_add.webp" width="300" alt="盲水印添加结果"> | <img src="docs/results/image_blind_watermark_extract.webp" width="300" alt="盲水印提取结果"> |
+| <img src="docs/ori/video_with_watermark_2.gif" width="300" alt="盲水印输入视频"> | <img src="docs/results/video_blind_watermark_add.gif" width="300" alt="视频盲水印添加结果"> | <img src="docs/results/video_blind_watermark_extract.gif" width="300" alt="视频盲水印提取结果"> |
 
 #### 图像修复
 
