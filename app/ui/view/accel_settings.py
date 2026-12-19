@@ -299,6 +299,7 @@ class AccelSettingsGroup(CustomGroupBox):
         self._tasks = set()
         self._busy = False
         self._progress_dialog = None
+        self._last_active_variant = None
         self.local_runtime_settings = local_runtime_settings
         self.local_runtime_settings_panel = None
 
@@ -481,6 +482,9 @@ class AccelSettingsGroup(CustomGroupBox):
         info = hal_bootstrap.bootstrap_info()
         return info.card if info.get("record") else "cpu"
 
+    def active_variant(self):
+        return "cpu" if self._current_card() == "cpu" else "gpu"
+
     def _on_status(self, result, task):
         self._tasks.discard(task)
         if result.get("error"):
@@ -498,6 +502,10 @@ class AccelSettingsGroup(CustomGroupBox):
         self._cards = result["cards"]
         self._render_cards()
         self._render_choices()
+        variant = self.active_variant()
+        if variant != self._last_active_variant:
+            self._last_active_variant = variant
+            self.activeVariantChanged.emit(variant)
 
     def _render_cards(self):
         while self.cards_layout.count():
