@@ -14,6 +14,7 @@ packaging==25.0
 opencv-python==4.12.0.88
 numpy==2.2.6
 onnxruntime==1.32.0
+onnx==1.24.0
 pyclipper==1.4.0
 shapely==2.1.2
 bitarray==3.7.1
