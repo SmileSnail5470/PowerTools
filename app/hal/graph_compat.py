@@ -75,16 +75,57 @@ def _collect_types(graph, types):
     return types
 
 
+def _constant_values(graph):
+    values = {init.name: init for init in graph.initializer if init.data_location != 1}  # 1 = EXTERNAL
+    for node in graph.node:
+        if node.op_type == "Constant":
+            for attr in node.attribute:
+                if attr.name == "value":
+                    values[node.output[0]] = attr.t
+    return values
+
+
+def _fix_reshape_allowzero(onnx, graph):
+    """Switch Reshape(allowzero=1) to allowzero=0.
+
+    The DirectML plugin ignores the target shape of allowzero=1 nodes (the output keeps the
+    input shape), which makes later ops read out of bounds and resets the GPU
+    (DXGI_ERROR_DEVICE_REMOVED). Both modes agree unless the shape tensor holds a 0 at runtime;
+    constant shapes containing 0 are left alone. Shapes computed at runtime (PyTorch exports
+    allowzero=1 everywhere) only hold a 0 for empty tensors, where allowzero=0 at worst raises a
+    shape error instead of returning an empty tensor.
+    """
+    consts = _constant_values(graph)
+    count = 0
+    for node in graph.node:
+        if node.op_type != "Reshape" or len(node.input) < 2:
+            continue
+        attr = next((a for a in node.attribute if a.name == "allowzero"), None)
+        if attr is None or attr.i == 0:
+            continue
+        if node.input[1] in consts and (onnx.numpy_helper.to_array(consts[node.input[1]]) == 0).any():
+            continue
+        attr.i = 0
+        count += 1
+    return count
+
+
+FIXES = {
+    "reshape_allowzero": (b"allowzero", _fix_reshape_allowzero),
+}
+
+
 class GraphCompat:
-    def __init__(self, rules=(), max_retries=4):
+    def __init__(self, rules=(), fixes=(), max_retries=4):
         self._rules = {}
         self._lock = threading.Lock()
         self.max_retries = max_retries
+        self.fixes = tuple(name for name in fixes if name in FIXES)
         for op_type, dtypes in rules:
             self.add(op_type, dtypes)
 
     @classmethod
-    def from_options(cls, entries, defaults=()):
+    def from_options(cls, entries, defaults=(), fixes=()):
         """catalog list like: "options": { "graph_compat": [{"op": "GatherND", "dtypes": ["bool", "uint8"]}] }"""
         rules = list(defaults)
         for entry in entries or []:
@@ -92,7 +133,7 @@ class GraphCompat:
                 rules.append((entry["op"], [DTYPE_NAMES[d] for d in entry["dtypes"]]))
             except (KeyError, TypeError):
                 logger.warning(f"Ignoring invalid graph_compat entry: {entry!r}")
-        return cls(rules)
+        return cls(rules, fixes)
 
     @property
     def rules(self):
@@ -112,10 +153,14 @@ class GraphCompat:
 
     def rewrite(self, model):
         rules = self.rules
-        if not rules:
+        if not rules and not self.fixes:
             return model, 0
         data = _model_bytes(model)
-        if data is None or not any(op.encode() in data for op in rules):
+        if data is None:
+            return model, 0
+        rules = {op: dtypes for op, dtypes in rules.items() if op.encode() in data}
+        fixes = [FIXES[name][1] for name in self.fixes if FIXES[name][0] in data]
+        if not rules and not fixes:
             return model, 0
         onnx = _import_onnx()
         if onnx is None:
@@ -123,7 +168,8 @@ class GraphCompat:
             return model, 0
         try:
             proto = onnx.load_model_from_string(data)
-            count = self._patch(onnx, proto, rules)
+            count = self._patch(onnx, proto, rules) if rules else 0
+            count += sum(fix(onnx, proto.graph) for fix in fixes)
             if not count:
                 return model, 0
             return proto.SerializeToString(), count

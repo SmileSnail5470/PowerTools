@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "catalog_version": "2026.12.16.0750",
+  "catalog_version": "2026.12.20.1345",
   "channel": "stable",
   "min_app_version": "2.0.3",
-  "generated_at": "2026-12-16T07:51:00.640634+00:00",
+  "generated_at": "2026-12-20T13:45:46.117137+00:00",
   "components": {
     "ort-core-1.32.0-cp312-win_amd64": {
       "kind": "ort_core",
@@ -129,14 +129,14 @@
       ],
       "license": "MIT / Apache-2.0 (OpenVINO), see third-party-programs.txt"
     },
-    "ep-directml-2d03869-win_amd64": {
+    "ep-directml-b2782b9-win_amd64": {
       "kind": "plugin_ep",
       "platform": "win_amd64",
-      "size": 14706585,
-      "unpacked_size": 36197260,
-      "sha256": "f490df75e3a8502c46b203ff5d1f8c8c9fed28dd91cf1a4a7cc270b1d72fb969",
+      "size": 14706776,
+      "unpacked_size": 36198796,
+      "sha256": "de200902d4ff8aeb69f36310bd2408e02bca91c996dc6b0876b25bbacc7a75bf",
       "sources": [
-        "hf://SmailSnail/PowerToolsAccel/components/ep-directml-2d03869-win_amd64/ep-directml-2d03869-win_amd64.zip"
+        "hf://SmailSnail/PowerToolsAccel/components/ep-directml-b2782b9-win_amd64/ep-directml-b2782b9-win_amd64.zip"
       ],
       "license": "MIT (DirectML.dll: Microsoft DirectML redistributable license)"
     }
@@ -304,9 +304,19 @@
         ],
         "load_config": {
           "GPU": {
-            "PERFORMANCE_HINT": "LATENCY"
+            "PERFORMANCE_HINT": "LATENCY",
+            "EXECUTION_MODE_HINT": "ACCURACY"
           }
-        }
+        },
+        "graph_compat": [
+          {
+            "op": "GatherND",
+            "dtypes": [
+              "bool",
+              "uint8"
+            ]
+          }
+        ]
       },
       "model_policy": {
         "force_cpu": []
@@ -321,7 +331,7 @@
       "description": "AMD Radeon、或其它支持 DirectX 12 的显卡",
       "impl": "directml",
       "hal_api": 1,
-      "version": "2d03869",
+      "version": "b2782b9",
       "channel": "stable",
       "platform": "win_amd64",
       "python_abi": "cp312",
@@ -330,7 +340,7 @@
         "version": "1.32.0",
         "component": "ort-core-1.32.0-cp312-win_amd64"
       },
-      "plugin": "ep-directml-2d03869-win_amd64",
+      "plugin": "ep-directml-b2782b9-win_amd64",
       "components": [],
       "model_variant": "gpu",
       "requires": {

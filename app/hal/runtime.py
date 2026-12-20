@@ -23,7 +23,7 @@ def _apply_graph_compat(compat, model, sess_options):
         # The rewritten model is passed as bytes, so external weights must be located explicitly.
         sess_options.add_session_config_entry(_EXTERNAL_DATA_DIR_KEY, os.path.dirname(os.path.abspath(model)))
     if count:
-        logger.info(f"graph_compat: widened {count} node(s) for the device")
+        logger.info(f"graph_compat: patched {count} node(s) for the device")
     return patched, count
 
 
