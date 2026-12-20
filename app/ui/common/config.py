@@ -98,8 +98,8 @@ class Config(QConfig):
     hardwareOptimizationType = OptionsConfigItem("AdvancedSettings", "HardwareOptimizationType", "Auto", OptionsValidator(["Auto", "CPU", "GPU"]))
     # 硬件加速后端："auto" | "cpu" | 加速卡片 id（如 nvidia-cuda13），重启后生效
     accelBackend = ConfigItem("AdvancedSettings", "AccelBackend", "auto", restart=True)
-    # OpenVINO / TensorRT-RTX 编译缓存（会把加密模型的编译结果写入磁盘），默认关闭
-    accelCompileCache = ConfigItem("AdvancedSettings", "AccelCompileCache", False, BoolValidator(), restart=True)
+    # OpenVINO / TensorRT-RTX 编译缓存（会把加密模型的编译结果写入磁盘），默认开启
+    accelCompileCache = ConfigItem("AdvancedSettings", "AccelCompileCache", True, BoolValidator(), restart=True)
     cpuCompatibilityMode = OptionsConfigItem("AdvancedSettings", "CPUCompatibilityMode", "Auto", OptionsValidator(["Auto", "Enable", "Disable"]))
 
     def __init__(self):
