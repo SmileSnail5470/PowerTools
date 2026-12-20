@@ -1041,6 +1041,20 @@ class ModelVariantPanel(QWidget):
     def get_variant(self) -> str:
         return "gpu" if self.gpu_btn.isChecked() else "cpu"
 
+    def set_variant(self, variant: str, emit_change: bool = False):
+        variant = "gpu" if variant == "gpu" else "cpu"
+        if self.get_variant() == variant:
+            self._update_segment_styles()
+            self._update_size_label(variant)
+            return
+        self.gpu_btn.setChecked(variant == "gpu")
+        self.cpu_btn.setChecked(variant == "cpu")
+        self._update_segment_styles()
+        self._save_preference(variant)
+        self.refresh()
+        if emit_change:
+            self.variantChanged.emit(variant)
+
     def _load_preference(self):
         try:
             variant = cfg.get(cfg.additionalParams).get("ModelVariants", {}).get(self.config_key, None)
@@ -1151,7 +1165,7 @@ class ModelVariantPanel(QWidget):
 
 
 class InitProgressDialog(QDialog):
-    def __init__(self, title="", variant: str = "cpu", parent=None):
+    def __init__(self, title="", variant: str = "cpu", parent=None, header_text=None):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setModal(True)
@@ -1175,7 +1189,7 @@ class InitProgressDialog(QDialog):
 
         header_layout = QHBoxLayout()
         variant_label = "GPU 加速" if variant == "gpu" else "CPU 优化"
-        title_label = QLabel(self.tr(f"🔧 正在初始化 {variant_label} 环境，请稍候…"))
+        title_label = QLabel(header_text or self.tr(f"🔧 正在初始化 {variant_label} 环境，请稍候…"))
         setFont(title_label, 14, QFont.Bold)
         title_label.setStyleSheet("color: #1f2937;")
         header_layout.addWidget(title_label)
@@ -2501,9 +2515,11 @@ class Settings(QWidget):
         deps_path = cfg.get(cfg.localAIModelDeps)
         missing = []
         for capability in AI_CAPABILITIES:
+            panel = self.ai_capability_panels.get(capability["key"])
+            if panel:
+                panel.set_variant(variant)
             if not cfg.get(getattr(cfg, capability["cfg_attr"])):
                 continue
-            panel = self.ai_capability_panels.get(capability["key"])
             lost = missing_model_dirs(
                 deps_path,
                 variant,

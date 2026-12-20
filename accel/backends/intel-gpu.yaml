@@ -18,6 +18,7 @@ score:
     - {when: {discrete: true}, add: 20}
 options:
   ov_device_preference: [GPU, NPU, CPU]
-  load_config: {GPU: {PERFORMANCE_HINT: LATENCY}}
+  load_config: {GPU: {PERFORMANCE_HINT: LATENCY, EXECUTION_MODE_HINT": "ACCURACY"}}
+  graph_compat: [{"op": "GatherND", "dtypes": ["bool", "uint8"]}]
 model_policy: {force_cpu: []}
 probe: {atol: 0.02}

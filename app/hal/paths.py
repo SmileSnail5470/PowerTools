@@ -82,7 +82,7 @@ def accel_choice(settings=None):
 
 
 def compile_cache_enabled(settings=None):
-    return bool(setting("AdvancedSettings", "AccelCompileCache", False, settings))
+    return bool(setting("AdvancedSettings", "AccelCompileCache", True, settings))
 
 
 def use_hf_mirror(settings=None):

@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import logging
 import os
@@ -149,8 +150,21 @@ def bootstrap(force=False):
         builtin = builtin_core_dir()
         if builtin:
             _add_sys_path(builtin)
+            if os.path.isdir(os.path.join(builtin, "capi")):
+                _add_dll_dir(os.path.join(builtin, "capi"))
             # keep the built-in core after any component python paths for CPU fallback
             info["core_path"] = builtin
+        else:
+            try:
+                spec = importlib.util.find_spec("onnxruntime")
+            except (ImportError, ValueError):
+                spec = None
+            if spec and spec.origin:
+                builtin = os.path.dirname(spec.origin)
+                _add_sys_path(builtin)
+                if os.path.isdir(os.path.join(builtin, "capi")):
+                    _add_dll_dir(os.path.join(builtin, "capi"))
+                info["core_path"] = builtin
     os.environ[ENV_BACKEND] = json.dumps({"record": info["record"], "reason": info["reason"]})
     _INFO = info
     return info

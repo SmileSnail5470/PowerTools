@@ -8,7 +8,7 @@ on:
       commit:
         description: "onnxruntime-ep-amdgpu commit"
         required: true
-        default: "f66284ff33cc495644ccaea2fc6169d71bcca924"
+        default: "b2782b98472dc1c01a68eefd4b61832146239eeb"
       ort_version:
         description: "ONNX Runtime core version"
         required: true
@@ -39,6 +39,17 @@ jobs:
           Invoke-WebRequest "https://github.com/microsoft/onnxruntime/releases/download/v$v/onnxruntime-win-x64-$v.zip" -OutFile ort.zip
           Expand-Archive ort.zip -DestinationPath ort
           "ORT_HOME=$((Get-ChildItem ort -Directory)[0].FullName)" | Out-File -Append $env:GITHUB_ENV
+      # Upstream only exposes AMD GPUs (GetSupportedDevices checks VendorId == 0x1002), but DirectML runs on
+      # any D3D12 GPU and the amd-gpu card targets Intel/NVIDIA/Qualcomm too. Drop the vendor filter.
+      - name: Patch vendor filter
+        shell: pwsh
+        working-directory: ep-amdgpu
+        run: |
+          $file = "src/directx/dml_factory.cc"
+          $old = "device.VendorId() == amd::VendorId && device.Type() == OrtHardwareDeviceType_GPU"
+          $text = Get-Content -Raw $file
+          if (-not $text.Contains($old)) { throw "vendor filter not found in $file; update this patch" }
+          Set-Content -NoNewline $file $text.Replace($old, "device.Type() == OrtHardwareDeviceType_GPU")
       # build.py configures MSVC itself; pre-setting VSINSTALLDIR makes its helper clear the process environment.
       - name: Build
         shell: cmd

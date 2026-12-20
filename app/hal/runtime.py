@@ -14,7 +14,20 @@ logger = logging.getLogger("hal.runtime")
 CPU_EP = "CPUExecutionProvider"
 
 
-def _install_session_shim(ort):
+_EXTERNAL_DATA_DIR_KEY = "session.model_external_initializers_file_folder_path"
+
+
+def _apply_graph_compat(compat, model, sess_options):
+    patched, count = compat.rewrite(model)
+    if count and isinstance(model, (str, os.PathLike)):
+        # The rewritten model is passed as bytes, so external weights must be located explicitly.
+        sess_options.add_session_config_entry(_EXTERNAL_DATA_DIR_KEY, os.path.dirname(os.path.abspath(model)))
+    if count:
+        logger.info(f"graph_compat: widened {count} node(s) for the device")
+    return patched, count
+
+
+def _install_session_shim(ort, backend=None):
     """Let session-options providers (``add_provider_for_devices``) take effect.
 
     _model_loader.load_model_auto always passes a non-empty providers list
@@ -22,6 +35,10 @@ def _install_session_shim(ort):
     attached to SessionOptions whenever providers is non-empty. This subclass drops
     the explicit list only when the session options already carry providers, so every other
     caller behaves exactly as before.
+
+    Sessions bound to the device this way also get the backend's in-memory graph
+    compatibility rewrites (``backend.graph_compat``); a device compile error that names a
+    known kernel gap adds a rule and the session is retried.
     """
     base = ort.InferenceSession
     if getattr(base, "_powertools_hal_shim", False):
@@ -31,9 +48,26 @@ def _install_session_shim(ort):
         _powertools_hal_shim = True
 
         def __init__(self, path_or_bytes, sess_options=None, providers=None, provider_options=None, **kwargs):
+            compat = None
             if sess_options is not None and sess_options.has_providers():
                 providers, provider_options = None, None
-            super().__init__(path_or_bytes, sess_options=sess_options, providers=providers, provider_options=provider_options, **kwargs)
+                compat = getattr(backend, "graph_compat", None)
+            if compat is None:
+                super().__init__(path_or_bytes, sess_options=sess_options, providers=providers, provider_options=provider_options, **kwargs)
+                return
+            original = path_or_bytes
+            model, count = _apply_graph_compat(compat, original, sess_options)
+            for attempt in range(compat.max_retries + 1):
+                try:
+                    super().__init__(model, sess_options=sess_options, providers=providers, provider_options=provider_options, **kwargs)
+                    return
+                except Exception as exc:
+                    if attempt >= compat.max_retries or not compat.learn(exc, original):
+                        raise
+                    retried, new_count = _apply_graph_compat(compat, original, sess_options)
+                    if new_count <= count:
+                        raise
+                    model, count = retried, new_count
 
     HalInferenceSession.__name__ = "InferenceSession"
     HalInferenceSession.__qualname__ = "InferenceSession"
@@ -119,7 +153,7 @@ class RuntimeContext:
             backend = CpuBackend()
             backend.activate(ort)
         if getattr(backend, "attach_with_devices", False):
-            _install_session_shim(ort)
+            _install_session_shim(ort, backend)
         logger.info(f"Inference backend: {backend.card_id} ({backend.mode}) on {backend.device_name()}")
         return backend
 

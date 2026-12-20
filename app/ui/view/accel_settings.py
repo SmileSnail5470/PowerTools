@@ -1,5 +1,6 @@
 import logging
 import os
+import shutil
 import sys
 from PySide6.QtCore import QObject, QProcess, QRunnable, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QFont
@@ -299,6 +300,7 @@ class AccelSettingsGroup(CustomGroupBox):
         self._tasks = set()
         self._busy = False
         self._progress_dialog = None
+        self._last_active_variant = None
         self.local_runtime_settings = local_runtime_settings
         self.local_runtime_settings_panel = None
 
@@ -415,7 +417,7 @@ class AccelSettingsGroup(CustomGroupBox):
     def _create_compile_cache_card(self):
         card = CustomCardGroupWidget(
             title=self.tr("编译缓存"),
-            content=self.tr("条件满足时，使用磁盘缓存临时数据以加快模型加载；默认关闭"),
+            content=self.tr("条件满足时，使用磁盘缓存临时数据以加快模型加载；打开请预留足够的磁盘空间。"),
             parent=self,
         )
         self._add_title_badge(card, self.tr("重启生效"))
@@ -423,6 +425,33 @@ class AccelSettingsGroup(CustomGroupBox):
         switch.setActive(bool(cfg.get(cfg.accelCompileCache)))
         switch.toggled.connect(self._on_compile_cache_toggled)
         card.addWidget(switch, 0)
+        clear_cache_btn = QPushButton(self.tr("清除缓存"))
+        setFont(clear_cache_btn, 11, QFont.DemiBold)
+        clear_cache_btn.setCursor(Qt.PointingHandCursor)
+        clear_cache_btn.setStyleSheet("""
+            QPushButton {
+                padding: 0 8px;
+                background: #eef2ff;
+                color: #4f46e5;
+                border: 1px solid #c7d2fe;
+                border-radius: 8px;
+            }
+            QPushButton:hover {
+                background: #e0e7ff;
+                border-color: #a5b4fc;
+            }
+            QPushButton:pressed {
+                background: #c7d2fe;
+            }
+        """)
+        clear_cache_btn.setToolTip(self.tr("删除模型编译缓存"))
+        clear_cache_btn.clicked.connect(self._clear_compile_cache)
+        card.textLayout.removeWidget(card.contentLabel)
+        content_layout = QHBoxLayout()
+        content_layout.setSpacing(12)
+        content_layout.addWidget(card.contentLabel, 1)
+        content_layout.addWidget(clear_cache_btn, 0, Qt.AlignVCenter)
+        card.textLayout.addLayout(content_layout)
         card.setSeparatorVisible(True)
         return card
 
@@ -481,6 +510,9 @@ class AccelSettingsGroup(CustomGroupBox):
         info = hal_bootstrap.bootstrap_info()
         return info.card if info.get("record") else "cpu"
 
+    def active_variant(self):
+        return "cpu" if self._current_card() == "cpu" else "gpu"
+
     def _on_status(self, result, task):
         self._tasks.discard(task)
         if result.get("error"):
@@ -498,6 +530,10 @@ class AccelSettingsGroup(CustomGroupBox):
         self._cards = result["cards"]
         self._render_cards()
         self._render_choices()
+        variant = self.active_variant()
+        if variant != self._last_active_variant:
+            self._last_active_variant = variant
+            self.activeVariantChanged.emit(variant)
 
     def _render_cards(self):
         while self.cards_layout.count():
@@ -644,11 +680,28 @@ class AccelSettingsGroup(CustomGroupBox):
 
     def _reprobe(self, status):
         self._busy = True
+        from app.ui.view.settings import InitProgressDialog
+
+        dialog = InitProgressDialog(
+            title=self.tr("硬件加速自检"),
+            variant="gpu",
+            parent=self.window(),
+            header_text=self.tr(f"正在自检 {status.name}，请稍候…"),
+        )
+        dialog.disableCloseBtn()
+        dialog.append_log(self.tr("正在建立推理会话并与 CPU 结果比对…"))
+        dialog.show()
+        self._progress_dialog = dialog
         task = _PlainTask(self.service.reprobe, status.id)
 
         def done(ok, message, result):
             self._tasks.discard(task)
             self._busy = False
+            progress_dialog = self._progress_dialog
+            self._progress_dialog = None
+            if progress_dialog is not None:
+                progress_dialog.enableCloseBtn()
+                progress_dialog.close()
             if not ok:
                 MessageBox(title="自检失败", content=message, parent=self.window()).exec()
             elif not result.get("ok"):
@@ -690,6 +743,71 @@ class AccelSettingsGroup(CustomGroupBox):
                 position=InfoBarPosition.TOP, 
                 parent=self.window()
             )
+
+    def _clear_compile_cache(self):
+        cache_path = os.path.join(self.service.layout.cache_dir, "openvino")
+        if not os.path.lexists(cache_path):
+            InfoBar.success(
+                self.tr("编译缓存"),
+                self.tr("当前没有可清除的缓存"),
+                duration=3000,
+                position=InfoBarPosition.TOP,
+                parent=self.window(),
+            )
+            return
+        box = MessageBox(
+            title=self.tr("清除编译缓存"),
+            content=self.tr("确定清除模型编译缓存吗？下次启动时需要重新编译模型。"),
+            parent=self.window(),
+        )
+        if not box.exec():
+            return
+        from app.ui.view.settings import InitProgressDialog
+        dialog = InitProgressDialog(
+            title=self.tr("清除编译缓存"),
+            variant="gpu",
+            parent=self.window(),
+            header_text=self.tr("清除编译缓存"),
+        )
+        dialog.disableCloseBtn()
+        dialog.append_log(self.tr("正在删除模型编译缓存…"))
+        dialog.show()
+        self._progress_dialog = dialog
+        task = _PlainTask(self._remove_compile_cache, cache_path)
+        task.signals.finished.connect(lambda ok, message, _result, t=task: self._on_compile_cache_cleared(ok, message, t))
+        self._start(task)
+
+    @staticmethod
+    def _remove_compile_cache(cache_path):
+        if not os.path.lexists(cache_path):
+            return
+        try:
+            shutil.rmtree(cache_path)
+        except PermissionError as exc:
+            raise PermissionError(f"缓存路径: {cache_path}\n权限不足，无法删除编译缓存目录。请增加缓存目录的写权限或手动删除编译缓存目录。") from exc
+
+    def _on_compile_cache_cleared(self, ok, message, task):
+        self._tasks.discard(task)
+        dialog = self._progress_dialog
+        self._progress_dialog = None
+        if dialog is None:
+            return
+
+        dialog.progress.setRange(0, 1)
+        dialog.progress.setValue(1)
+        dialog.enableCloseBtn()
+        if ok:
+            dialog.append_log(self.tr("✅ 编译缓存已清除"))
+            dialog.append_log(self.tr("下次启动时将重新编译模型"))
+        else:
+            logger.error("Failed to clear model compile cache: %s", message)
+            error_message = str(message)
+            if "权限不足，无法删除编译缓存目录。" in error_message:
+                dialog.append_log(self.tr("❌ 清除编译缓存失败"))
+                dialog.append_log(error_message)
+            else:
+                dialog.append_log(self.tr("❌ 清除编译缓存失败"))
+                dialog.append_log(error_message)
 
     def _browse_dir(self):
         directory = QFileDialog.getExistingDirectory(self, self.tr("选择加速组件目录"), self.dir_edit.text() or accel_root())
