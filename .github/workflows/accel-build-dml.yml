@@ -49,7 +49,8 @@ jobs:
           $old = "device.VendorId() == amd::VendorId && device.Type() == OrtHardwareDeviceType_GPU"
           $text = Get-Content -Raw $file
           if (-not $text.Contains($old)) { throw "vendor filter not found in $file; update this patch" }
-          Set-Content -NoNewline $file $text.Replace($old, "device.Type() == OrtHardwareDeviceType_GPU")
+          $patched = $text.Replace($old, "device.Type() == OrtHardwareDeviceType_GPU")
+          [System.IO.File]::WriteAllText($file, $patched, [System.Text.UTF8Encoding]::new($false))
       # build.py configures MSVC itself; pre-setting VSINSTALLDIR makes its helper clear the process environment.
       - name: Build
         shell: cmd
