@@ -26,7 +26,7 @@ MODEL_DIR_SIZES = {
     "gpu": {
         "blind_watermark_addition": 1027,
         "visible_watermark_removal": 2369,
-        "object_segmentation": 1228,
+        "object_segmentation": 1802,
         "ocr": 207,
         "tracker": 119,
         "video_inpainting/ppt": 175,
@@ -42,6 +42,11 @@ MODEL_DIR_SIZES = {
 
 MODEL_FILE_REQUIREMENTS = {
     "image_edit/general_edit": ["transformer/model_new.encmodel"],
+}
+MODEL_FILE_SHA256_REQUIREMENTS = {
+    "gpu": {
+        "object_segmentation": {"vision_encoder.encmodel": "8713f71488a376725d80cf7a075abbe3866668aadb71d24b14f7002c1901ed88"},
+    },
 }
 
 

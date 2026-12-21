@@ -9,9 +9,10 @@ import sys
 import tarfile
 import zipfile
 import xml.etree.ElementTree as ET
-import requests
+from functools import lru_cache
 from typing import Optional
 from urllib.parse import unquote, urlparse
+import requests
 from packaging.version import InvalidVersion, Version
 from PySide6.QtCore import Qt, Signal, Slot, QRunnable, QObject, QPropertyAnimation, QEasingCurve, QThreadPool, QUrl
 from PySide6.QtWidgets import(
@@ -32,7 +33,7 @@ from app.ui.widgets.toggle_switch_widget import ToggleSwitch
 from app.ui.library.qframelesswindow.titlebar import CloseButton
 from app.ui.common.config import cfg, Language
 from app.ui.common.ai_capabilities import (
-    AI_CAPABILITIES, MEDIA_TYPES, MEDIA_LABELS, MODEL_FILE_REQUIREMENTS,
+    AI_CAPABILITIES, MEDIA_TYPES, MEDIA_LABELS, MODEL_FILE_REQUIREMENTS, MODEL_FILE_SHA256_REQUIREMENTS,
     capability_dirs, default_media_types, estimate_size, model_presentation
 )
 from app.controllers.task_manager import InternalTaskManager
@@ -74,9 +75,72 @@ def model_file_path_parts(relative_path: str) -> list:
     return parts
 
 
+def sha256_of_file(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as file:
+        for block in iter(lambda: file.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+@lru_cache(maxsize=128)
+def _file_matches_sha256(path: str, expected: str, _size: int, _modified_ns: int) -> bool:
+    stat = os.stat(path)
+    if stat.st_size != _size or stat.st_mtime_ns != _modified_ns:
+        return False
+    return sha256_of_file(path) == expected
+
+
+def model_dir_hashes_match(deps_path: str, variant: str, model_dir: str) -> bool:
+    expected_hashes = MODEL_FILE_SHA256_REQUIREMENTS.get(variant, {}).get(model_dir, {})
+    model_path = model_dir_path(deps_path, variant, model_dir)
+    if not model_path:
+        return False
+    for relative_path, expected_hash in expected_hashes.items():
+        file_path = os.path.join(model_path, *model_file_path_parts(relative_path))
+        if not os.path.isfile(file_path):
+            return False
+        try:
+            expected_hash = expected_hash.lower()
+            expected_bytes = bytes.fromhex(expected_hash)
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise ValueError(f"Invalid SHA-256 configured for {variant}/{model_dir}/{relative_path}") from exc
+        if len(expected_hash) != 64 or len(expected_bytes) != 32:
+            raise ValueError(f"Invalid SHA-256 configured for {variant}/{model_dir}/{relative_path}")
+        
+        stat = os.stat(file_path)
+        if not _file_matches_sha256(
+            file_path,
+            expected_hash,
+            stat.st_size,
+            stat.st_mtime_ns,
+        ):
+            return False
+    return True
+
+
+def remove_model_dir_if_hash_mismatch(deps_path: str, variant: str, model_dir: str) -> bool:
+    model_path = model_dir_path(deps_path, variant, model_dir)
+    if not model_path or model_dir_hashes_match(deps_path, variant, model_dir):
+        return False
+    if os.path.islink(model_path):
+        os.remove(model_path)
+    elif os.path.isdir(model_path):
+        shutil.rmtree(model_path)
+    else:
+        return False
+    _file_matches_sha256.cache_clear()
+    return True
+
+
 def is_model_dir_ready(deps_path: str, variant: str, model_dir: str) -> bool:
     path = model_dir_path(deps_path, variant, model_dir)
-    return bool(path) and os.path.isdir(path) and bool(os.listdir(path))
+    return (
+        bool(path)
+        and os.path.isdir(path)
+        and bool(os.listdir(path))
+        and model_dir_hashes_match(deps_path, variant, model_dir)
+    )
 
 
 def missing_model_dirs(deps_path: str, variant: str, model_dirs: list) -> list:
@@ -224,13 +288,6 @@ class InitWorker(QRunnable):
                 return local_deps_path
         return ""
 
-    def _sha256_of_file(self, path: str):
-        h = hashlib.sha256()
-        with open(path, "rb") as f:
-            for blk in iter(lambda: f.read(1024 * 1024), b""):
-                h.update(blk)
-        return h.hexdigest()
-    
     def _extract_if_needed(self, file_path: str, output_dir: str):
         lower = file_path.lower()
         if lower.endswith(".zip"):
@@ -289,6 +346,8 @@ class InitWorker(QRunnable):
         for model_dir in model_dirs:
             if self.cancelled:
                 raise RuntimeError("初始化已被用户取消")
+            if remove_model_dir_if_hash_mismatch(self.deps_path, self.variant, model_dir):
+                logger.info("Removed stale model directory %s/%s because its configured SHA-256 does not match.", self.variant, model_dir)
             repo_dir = f"{repo_variant_dir}/{model_dir}"
             self.signals.progress.emit(f"正在下载: {self.title} · {model_dir} ({self.variant})…")
 
@@ -310,8 +369,9 @@ class InitWorker(QRunnable):
             cache_dir = os.path.join(variant_deps_path, ".cache")
             if os.path.exists(cache_dir):
                 shutil.rmtree(cache_dir, ignore_errors=True)
+            _file_matches_sha256.cache_clear()
             if not is_model_dir_ready(self.deps_path, self.variant, model_dir):
-                raise Exception(f"Download {repo_dir} failed for local dir is empty")
+                raise Exception(f"Download {repo_dir} failed: directory is empty or SHA-256 validation failed")
             self.signals.progress.emit(f"下载完成: {model_dir}")
         logger.info(f"download {self.task_name} ({self.variant}) modules success.")
 
