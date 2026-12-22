@@ -161,31 +161,46 @@ class WatermarkInpaint():
             "precision_edit",
             model_dir=self.precision_edit_onnx_dir,
         )
-        tmp_mask_path = None
-        if self.mask is not None:
-            mask = np.asarray(self.mask)
-            if mask.ndim != 2:
-                raise ValueError(f"Precision edit mask must be a 2D array, got shape {mask.shape}")
-            mask = ((mask > 0) * 255).astype(np.uint8)
-            cache_dir = cfg.get(cfg.cachePath)
-            mask_cache_dir = os.path.join(cache_dir, "tmpdir")
-            os.makedirs(mask_cache_dir, exist_ok=True)
-            mask_fd, tmp_mask_path = tempfile.mkstemp(prefix="precision_edit_mask_", suffix=".png", dir=mask_cache_dir)
-            os.close(mask_fd)
-            if not cv2.imwrite(tmp_mask_path, mask):
-                os.unlink(tmp_mask_path)
-                raise OSError(f"Cannot write temporary mask: {tmp_mask_path}")
-            default_prompt = "Remove the watermark located within the white mask region of <image2> from <image1>, " \
-            "including any associated shadows or reflections. " \
-            "Reconstruct and inpaint the masked region seamlessly to match the surrounding background material and lighting, " \
-            "leaving all unmasked areas completely untouched."
-        result = precision_edit_inpaint.infer(
-            prompt=self.skip_detection_prompt if self.skip_detection_prompt is not None else default_prompt,
-            reference_paths=[image_path] if tmp_mask_path is None else [image_path, tmp_mask_path],
-        )
-        if tmp_mask_path is not None:
-            os.unlink(tmp_mask_path)
-        return result
+        tmp_marked_image_path = None
+        try:
+            default_prompt = "Remove all logo, watermark, subtitle, printed text."
+            if self.mask is not None:
+                mask = np.asarray(self.mask)
+                if mask.ndim != 2:
+                    raise ValueError(f"Precision edit mask must be a 2D array, got shape {mask.shape}")
+                mask = ((mask > 0) * 255).astype(np.uint8)
+                image = cv2.imread(image_path, cv2.IMREAD_COLOR)
+                if image is None:
+                    raise ValueError(f"Cannot read image: {image_path}")
+                if mask.shape != image.shape[:2]:
+                    raise ValueError(f"Precision edit mask shape {mask.shape} does not match image dimensions {image.shape[:2]}")
+                expansion_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+                expanded_mask = cv2.dilate(mask, expansion_kernel, iterations=1)
+                contours, _ = cv2.findContours(expanded_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                cv2.drawContours(image, contours, -1, (0, 0, 255), thickness=2)
+                cache_dir = cfg.get(cfg.cachePath)
+                temp_dir = os.path.join(cache_dir, "tmpdir")
+                os.makedirs(temp_dir, exist_ok=True)
+                image_fd, tmp_marked_image_path = tempfile.mkstemp(prefix="precision_edit_outline_", suffix=".png", dir=temp_dir)
+                os.close(image_fd)
+                if not cv2.imwrite(tmp_marked_image_path, image):
+                    raise OSError(f"Cannot write temporary outlined image: {tmp_marked_image_path}")
+                default_prompt = """
+                Remove all elements within the red outlined regions, including logos, watermarks, subtitles, printed text,
+                and any associated shadows, reflections, or visible remnants.
+                Naturally reconstruct the scene beneath the removed elements, ensuring that the inpainted areas seamlessly
+                match the surrounding textures, materials, colors, lighting, tonal variations, and perspective.
+                Preserve all content outside the red outlined regions exactly as in the original image.
+                Do not render or retain any red outline markings in the final image.
+                """.strip()
+            prompt = self.skip_detection_prompt if self.skip_detection_prompt is not None else default_prompt
+            return precision_edit_inpaint.infer(
+                prompt=prompt,
+                reference_paths=[image_path] if tmp_marked_image_path is None else [tmp_marked_image_path],
+            )
+        finally:
+            if tmp_marked_image_path is not None and os.path.exists(tmp_marked_image_path):
+                os.unlink(tmp_marked_image_path)
 
     def _process_image_with_general_edit(self, image_path):
         general_edit_inpaint = create_edit_inference(
