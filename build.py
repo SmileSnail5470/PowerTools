@@ -30,6 +30,7 @@ def get_base_options(outdir):
         '--nofollow-import-to=*.tests',
         '--noinclude-pytest-mode=nofollow',
         '--noinclude-unittest-mode=nofollow',
+        '--no-deployment-flag=excluded-module-usage',
         '--include-package=cryptography',
         # ONNX Runtime and GPU libraries are not compiled into the app: the CPU core is shipped
         # as plain files in runtime/core (see stage_runtime_core) and acceleration components are
@@ -43,11 +44,29 @@ def get_base_options(outdir):
         '--include-module=importlib.metadata',
         '--include-package=app.hal',
         '--include-data-files=app/hal/catalog_builtin.json=app/hal/catalog_builtin.json',
-        '--include-data-dir=runtime=runtime',
         '--include-package=app.algorithms',
         '--include-data-dir=app/algorithms=app/algorithms',
         '--include-data-dir=app/library=app/license'
     ]
+
+
+def copy_runtime_to_dist(project_root, outdir, target_platform=None):
+    import shutil
+
+    target_platform = target_platform or sys.platform
+    if target_platform == 'darwin':
+        destination = os.path.join(outdir, 'main.app', 'Contents', 'MacOS', 'runtime')
+    elif target_platform == 'win32':
+        destination = os.path.join(outdir, 'main.dist', 'runtime')
+    else:
+        raise SystemExit('Unsupported platform: {}'.format(target_platform))
+
+    source = os.path.join(project_root, 'runtime')
+    if not os.path.isdir(source):
+        raise SystemExit(f'Runtime directory not found: {source}')
+    shutil.copytree(source, destination, dirs_exist_ok=True)
+    print(f'Copied runtime -> {destination}')
+
 
 def stage_runtime_core(project_root):
     import importlib.util
@@ -143,6 +162,7 @@ def main():
     try:
         os.makedirs(outdir, exist_ok=True)
         subprocess.check_call(cmd, cwd=project_root)
+        copy_runtime_to_dist(project_root, outdir)
         print(f'\n[SUCCESS] Build finished. Output located in: {outdir}')
     except subprocess.CalledProcessError as e:
         print(f'\n[ERROR] Nuitka build failed with exit code {e.returncode}')
