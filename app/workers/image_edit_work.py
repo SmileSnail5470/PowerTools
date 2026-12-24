@@ -83,6 +83,15 @@ class ImageEditWork(BaseWorker):
             aspect_ratio=p.task.aspect_ratio,
         )
         result_img = result if isinstance(result, Image.Image) else Image.fromarray(result.astype(np.uint8))
+        output_ext = os.path.splitext(output_path)[1].lower()
+        if output_ext in (".jpg", ".jpeg"):
+            if result_img.mode in ("RGBA", "LA") or "transparency" in result_img.info:
+                rgba_img = result_img.convert("RGBA")
+                background = Image.new("RGB", rgba_img.size, (255, 255, 255))
+                background.paste(rgba_img, mask=rgba_img.getchannel("A"))
+                result_img = background
+            elif result_img.mode != "RGB":
+                result_img = result_img.convert("RGB")
         result_img.save(output_path)
         if progress_cb:
             progress_cb("EditDone", "")
