@@ -1,8 +1,0 @@
-# Development only (Windows + NVIDIA): use the in-tree CUDA EP instead of downloaded components.
-# onnxruntime and onnxruntime-gpu install into the same package directory, so replace it:
-#   pip install -r requirements.txt
-#   pip uninstall -y onnxruntime
-#   pip install -r requirements-dev-gpu.txt
-# The HAL detects the onnxruntime-gpu build and uses it when no acceleration card is installed.
-onnxruntime-gpu[cuda,cudnn]==1.32.0; platform_system=="Windows"
-cupy-cuda13x==14.2.0; platform_system=="Windows"
