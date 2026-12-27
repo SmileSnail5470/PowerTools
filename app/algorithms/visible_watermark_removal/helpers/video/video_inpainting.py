@@ -8,7 +8,6 @@ from app.algorithms.visible_watermark_removal.params_config import (
     MaskConfig,
     RuntimeConfig,
     VideoWatermarkRemoveConfig,
-    get_ppt_onnx_path,
 )
 from app.algorithms.visible_watermark_removal.video_modules.ppt.inference import PPTInferenceORT
 from app.algorithms.private.object_remove.inference import create_inference
@@ -70,10 +69,13 @@ def video_ppt_inpainting(
     processed_frames_dir: Path, 
     frame_mask_map: dict[str, str], 
     dilate_num: int, 
-    ppt_onnx_basedir: str
+    ppt_onnx_basedir: str,
+    should_cancel=None,
 ) -> None:
     if not frame_mask_map:
         raise ValueError("PPT inpainting requires at least one frame mask")
+    if should_cancel is not None and should_cancel():
+        return
     with tempfile.TemporaryDirectory(prefix="ppt_frames_") as input_tmp, tempfile.TemporaryDirectory(prefix="ppt_masks_") as masks_tmp:
         input_frames_dir = Path(input_tmp)
         masks_dir = Path(masks_tmp)
@@ -101,7 +103,7 @@ def video_ppt_inpainting(
             os.environ.get("POWERTOOLS_GPU_MEMORY_LIMIT", 16),
         )
         pipeline = PPTInferenceORT(
-            onnx_paths=get_ppt_onnx_path(ppt_onnx_basedir),
+            onnx_paths=ppt_onnx_basedir,
             resize_ratio=resize_ratio,
             height=-1,
             width=-1,
@@ -110,6 +112,8 @@ def video_ppt_inpainting(
             neighbor_length=10,
             subvideo_length=subvideo_length,
         )
+        if should_cancel is not None:
+            pipeline.set_cancel_callback(should_cancel)
         try:
             cropped_output_dir = processed_frames_dir.parent / f"{processed_frames_dir.name}_cropped"
             pipeline.inference(

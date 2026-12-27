@@ -167,31 +167,3 @@ class RestorationRemoveConfig:
     params: RestorationConfig = field(default_factory=RestorationConfig)
     runtime: RuntimeConfig = field(default_factory=RuntimeConfig)
     enable_high_res_title: bool = False
-
-
-def get_ppt_onnx_path(ppt_onnx_basedir: str):
-    ONNX_PATHS = {
-        "raft": os.path.join(ppt_onnx_basedir, "raft", "raft_iter20.encmodel"),
-        "recurrent_flow_complete": os.path.join(ppt_onnx_basedir, "recurrent_flow_completion"),
-        "ppt": {
-            'encoder': os.path.join(ppt_onnx_basedir, "propagation_transformer", "encoder.encmodel"),
-            'decoder': os.path.join(ppt_onnx_basedir, "propagation_transformer", "decoder.encmodel"),
-            "image_prop_step": os.path.join(ppt_onnx_basedir, "propagation_transformer", "img_prop_step.encmodel"),
-            'ss': os.path.join(ppt_onnx_basedir, "propagation_transformer", "soft_split.encmodel"),
-            'sc': os.path.join(ppt_onnx_basedir, "propagation_transformer", "soft_comp.encmodel"),
-            'bp_backward_step': os.path.join(ppt_onnx_basedir, "propagation_transformer", "backward_step.encmodel"),
-            'bp_forward_step': os.path.join(ppt_onnx_basedir, "propagation_transformer", "forward_step.encmodel"),
-            'bp_backward_first': os.path.join(ppt_onnx_basedir, "propagation_transformer", "backward_first.encmodel"),
-            'bp_forward_first': os.path.join(ppt_onnx_basedir, "propagation_transformer", "forward_first.encmodel"),
-            'bp_fusion': os.path.join(ppt_onnx_basedir, "propagation_transformer", "fusion.encmodel"),
-            'transformer': {
-                'core': [os.path.join(ppt_onnx_basedir, 'propagation_transformer', f"attention_{i}_core.encmodel") for i in range(8)],
-                'attn': [os.path.join(ppt_onnx_basedir, 'propagation_transformer', f"attention_{i}_comp.encmodel") for i in range(8)],
-                'proj': [os.path.join(ppt_onnx_basedir, 'propagation_transformer', f"output_{i}_proj.encmodel") for i in range(8)],
-                'norm1': [os.path.join(ppt_onnx_basedir, 'propagation_transformer', f"norm1_{i}_comp.encmodel") for i in range(8)],
-                'norm2': [os.path.join(ppt_onnx_basedir, 'propagation_transformer', f"norm2_{i}_comp.encmodel") for i in range(8)],
-                'mlp': [os.path.join(ppt_onnx_basedir, 'propagation_transformer', f"mlp_{i}_comp.encmodel") for i in range(8)],
-            }
-        }
-    }
-    return ONNX_PATHS

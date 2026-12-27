@@ -708,6 +708,7 @@ def general_session(
     optimized_model_path: str | None = None,
     log_severity_level: int = 2,
     free_dim_overrides: dict[str, int] | None = None,
+    use_env_allocators: bool = True,
     ) -> ort.SessionOptions:
     options = ort.SessionOptions()
     options.log_severity_level = log_severity_level
@@ -717,7 +718,7 @@ def general_session(
         "extended": ort.GraphOptimizationLevel.ORT_ENABLE_EXTENDED,
         "all": ort.GraphOptimizationLevel.ORT_ENABLE_ALL,
     }[graph_optimization_level]
-    options.add_session_config_entry("session.use_env_allocators", "1")
+    options.add_session_config_entry("session.use_env_allocators", "1" if use_env_allocators else "0")
     # options.add_session_config_entry("session.use_device_allocator_for_initializers", "1")
     cpu_compatibility_mode = cfg.get(cfg.cpuCompatibilityMode)
     enable_x64quantprecision = cpu_compatibility_mode == "Enable" or (cpu_compatibility_mode == "Auto" and set_x64quantprecision())
