@@ -122,19 +122,16 @@ class OrtBackend:
         return self.providers, self.provider_options
 
     def _session_options_for(self, name):
-        is_cpu = name in self.cpu_models or not self.use_cuda
-        prov0 = self._provider0 if not is_cpu else "CPUExecutionProvider"
+        prov0 = self._provider0
+        is_cpu = name in self.cpu_models or prov0 == "CPUExecutionProvider"
         if is_cpu:
             arena = self._cpu_arena_enabled
             use_env_allocators = bool(arena and not self.low_memory)
-        elif prov0 == "DmlExecutionProvider":
-            arena = True
-            use_env_allocators = False
         elif prov0 == "CUDAExecutionProvider":
             arena = True
             use_env_allocators = True
         else:
-            arena = self._cpu_arena_enabled
+            arena = True if self.enable_cpu_mem_arena is None else bool(self.enable_cpu_mem_arena)
             use_env_allocators = False
         if self.enable_cpu_mem_arena is not None and not is_cpu:
             arena = bool(self.enable_cpu_mem_arena)
@@ -216,11 +213,14 @@ class OrtBackend:
         on_cuda = self._is_cuda_session(sess)
         use_shrink = False
         if shrink:
+            provs = sess.get_providers()
+            on_cpu = bool(provs and provs[0] == "CPUExecutionProvider")
             if on_cuda:
                 use_shrink = True
-            elif self._cpu_arena_enabled:
-                provs = sess.get_providers()
-                use_shrink = bool(provs and provs[0] == "CPUExecutionProvider")
+            elif on_cpu:
+                use_shrink = self._cpu_arena_enabled
+            else:
+                use_shrink = self.enable_cpu_mem_arena is not False
         run_options = self._shrink_options if use_shrink else self._run_options
         t0 = time.perf_counter() if self.profile_stats is not None else 0.0
         if on_cuda:
