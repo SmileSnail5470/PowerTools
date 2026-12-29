@@ -153,8 +153,24 @@ class WatermarkInpaint():
         self.restoration_watermark_type = restoration_watermark_type
 
     def _save_watermark_removed_image(self, image, output_path):
-        image = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
-        cv2.imwrite(output_path, image)
+        image = np.asarray(image)
+        ext = os.path.splitext(str(output_path))[1].lower()
+        supports_alpha = ext in (".png", ".webp", ".tif", ".tiff")
+        if image.ndim == 2:
+            bgr_image = image
+        elif image.ndim == 3 and image.shape[2] == 3:
+            bgr_image = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
+        elif image.ndim == 3 and image.shape[2] == 4:
+            if supports_alpha:
+                bgr_image = cv2.cvtColor(image, cv2.COLOR_RGBA2BGRA)
+            else:
+                alpha = image[:, :, 3:4].astype(np.float32) / 255.0
+                rgb = image[:, :, :3].astype(np.float32) * alpha + 255.0 * (1.0 - alpha)
+                bgr_image = cv2.cvtColor(np.clip(rgb, 0, 255).astype(np.uint8), cv2.COLOR_RGB2BGR)
+        else:
+            raise ValueError(f"Unsupported image shape for saving: {image.shape}")
+        if not cv2.imwrite(output_path, np.ascontiguousarray(bgr_image)):
+            raise OSError(f"Cannot write output image: {output_path}")
 
     def _process_image_with_precision_edit(self, image_path):
         precision_edit_inpaint = create_edit_inference(
