@@ -1,6 +1,6 @@
 import os
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup, QFileDialog, QFrame, QGraphicsBlurEffect,
     QGraphicsDropShadowEffect, QGraphicsPixmapItem, QGraphicsScene,
@@ -16,6 +16,7 @@ _TEXT = "#1a1a1f"
 _TEXT_2 = "#5d5d68"
 _TEXT_3 = "#8f8f99"
 _STROKE = "rgba(0,0,0,.07)"
+_TOP_BAR_HEIGHT = 48
 
 
 def _icon_button(text: str, tooltip: str, parent=None, width: int = 30, height: int = 30) -> QPushButton:
@@ -53,7 +54,7 @@ def _segmented(options, parent=None, small=True, embedded=False):
         button = QPushButton(label, container)
         button.setCheckable(True)
         button.setCursor(Qt.PointingHandCursor)
-        button.setFixedHeight(25 if small else 30)
+        button.setFixedHeight(25 if small else 26)
         button.setStyleSheet("""
             QPushButton {
                 color: #475569;
@@ -750,7 +751,6 @@ class OutpaintStage(QWidget):
         self.setObjectName("outpaintStage")
         self.setStyleSheet("""
             QWidget#outpaintStage {
-                background-color: #eceef1;
                 border: 1px solid rgba(15,23,42,.08);
                 border-radius: 0px;
             }
@@ -765,7 +765,7 @@ class OutpaintStage(QWidget):
 
         layout = QVBoxLayout(self)
         # Reserve a dedicated top strip for the floating capsules so they never cover the canvas.
-        layout.setContentsMargins(0, 48, 0, 0)
+        layout.setContentsMargins(0, _TOP_BAR_HEIGHT, 0, 0)
         self.scroll = QScrollArea(self)
         self.scroll.setWidgetResizable(False)
         self.scroll.setFrameShape(QFrame.NoFrame)
@@ -819,7 +819,18 @@ class OutpaintStage(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        painter.fillRect(rect, QColor("#eceef1"))
+        canvas_rect = QRectF(0, _TOP_BAR_HEIGHT, self.width(), max(0.0, self.height() - _TOP_BAR_HEIGHT))
+        painter.fillRect(canvas_rect, QColor("#eceef1"))
+
+        # 顶部标题信息展示行：带透明效果的浅色背景，承载导航、分辨率、缩放三个组件
+        header = QRectF(0, 0, self.width(), _TOP_BAR_HEIGHT)
+        gradient = QLinearGradient(0, 0, 0, _TOP_BAR_HEIGHT)
+        gradient.setColorAt(0, QColor(255, 255, 255, 225))
+        gradient.setColorAt(1, QColor(248, 250, 252, 190))
+        painter.fillRect(header, gradient)
+        painter.setPen(QPen(QColor(15, 23, 42, 16), 1))
+        painter.drawLine(QPointF(0, _TOP_BAR_HEIGHT - 0.5), QPointF(self.width(), _TOP_BAR_HEIGHT - 0.5))
+
         painter.setBrush(Qt.NoBrush)
         painter.setPen(QPen(QColor(_ACCENT) if self._drag_over else QColor(15, 23, 42, 20), 1))
         painter.drawRect(rect)

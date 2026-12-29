@@ -26,15 +26,22 @@ class _Segmented(QWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(2, 2, 2, 2)
         layout.setSpacing(2)
-        self.setFixedHeight(31)
-        self.setStyleSheet("QWidget { background: %s; border-radius: 7px; }" % _SURFACE_3)
+        self.setObjectName("outpaintNavSegmented")
+        self.setFixedHeight(34)
+        self.setStyleSheet("""
+            QWidget#outpaintNavSegmented {
+                background: #e5e9f0;
+                border: 1px solid rgba(15,23,42,.06);
+                border-radius: 9px;
+            }
+        """)
         group = QButtonGroup(self)
         group.setExclusive(True)
         for value, label in options:
             button = QPushButton(label, self)
             button.setCheckable(True)
             button.setCursor(Qt.PointingHandCursor)
-            button.setFixedHeight(27)
+            button.setFixedHeight(28)
             button.setStyleSheet(self._button_style())
             group.addButton(button)
             layout.addWidget(button, 1)
@@ -46,17 +53,19 @@ class _Segmented(QWidget):
     def _button_style():
         return """
             QPushButton {
-                color: #5d5d68;
-                background: transparent;
-                border: none;
-                border-radius: 5px;
+                color: #1a1a1f;
+                background: #eceff4;
+                border: 1px solid transparent;
+                border-radius: 7px;
                 font-size: 11.5px;
                 font-weight: 500;
             }
-            QPushButton:hover { color: #1a1a1f; }
+            QPushButton:hover { background: #e2e7ef; }
             QPushButton:checked {
-                color: #1a1a1f;
+                color: #0f6cbd;
                 background: #ffffff;
+                border: 1px solid rgba(15,23,42,.08);
+                font-weight: 600;
             }
         """
 
@@ -103,21 +112,32 @@ class _Chip(QPushButton):
 
 
 class _SectionTitle(QWidget):
-    def __init__(self, title: str, hint: str = "", parent=None):
+    def __init__(self, icon: str, title: str, description: str = "", parent=None):
         super().__init__(parent)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(8)
-        label = QLabel(title, self)
-        setFont(label, 11.5, QFont.DemiBold)
-        label.setStyleSheet("color: %s; background: transparent;" % _TEXT_2)
-        layout.addWidget(label)
-        if hint:
-            hint_label = QLabel(hint, self)
-            setFont(hint_label, 10.5)
-            hint_label.setStyleSheet("color: %s; background: transparent;" % _TEXT_3)
-            layout.addWidget(hint_label)
-        layout.addStretch(1)
+        layout.setSpacing(9)
+
+        icon_label = QLabel(icon, self)
+        icon_label.setFixedSize(28, 28)
+        icon_label.setAlignment(Qt.AlignCenter)
+        icon_label.setStyleSheet("background: #eff6ff; color: #0067c0; border-radius: 9px; font-size: 15px;")
+        layout.addWidget(icon_label, 0, Qt.AlignTop)
+
+        text_layout = QVBoxLayout()
+        text_layout.setContentsMargins(0, 0, 0, 0)
+        text_layout.setSpacing(2)
+        title_label = QLabel(title, self)
+        setFont(title_label, 13, QFont.DemiBold)
+        title_label.setStyleSheet("color: #0f172a; background: transparent;")
+        text_layout.addWidget(title_label)
+        if description:
+            description_label = QLabel(description, self)
+            description_label.setWordWrap(True)
+            setFont(description_label, 10)
+            description_label.setStyleSheet("color: #94a3b8; background: transparent;")
+            text_layout.addWidget(description_label)
+        layout.addLayout(text_layout, 1)
 
 
 class OutpaintSettingsPanel(QWidget):
@@ -136,7 +156,7 @@ class OutpaintSettingsPanel(QWidget):
         # 提示词
         prompt_section = QVBoxLayout()
         prompt_section.setSpacing(8)
-        prompt_section.addWidget(_SectionTitle("提示词（可选）", "描述希望补全的内容", self))
+        prompt_section.addWidget(_SectionTitle("✎", "附加提示词", "描述希望补全的内容", self))
         self.prompt_edit = QTextEdit(self)
         self.prompt_edit.setPlaceholderText("例如：延展黄昏时分的海岸线，云层自然过渡，保持光照一致")
         self.prompt_edit.setFixedHeight(86)
@@ -158,7 +178,7 @@ class OutpaintSettingsPanel(QWidget):
         # 画布扩展
         canvas_section = QVBoxLayout()
         canvas_section.setSpacing(9)
-        canvas_section.addWidget(_SectionTitle("画布扩展", "", self))
+        canvas_section.addWidget(_SectionTitle("⛶", "画布扩展", "", self))
         self.ratio_mode_seg = _Segmented(
             [("auto", "按方向比例"), ("custom", "自定义宽高比")],
             outpaint_state.ratio_mode, 
