@@ -47,6 +47,8 @@ class GlobalEventBus(QObject):
     imageEdit_ImageNavigationInit = Signal()
     imageEdit_TaskFinishedByModel = Signal(str)
     imageEdit_PreviewMode = Signal(str)
+    imageEdit_TaskTypeChanged = Signal(str)
+    imageEdit_OutpaintGenerate = Signal()
 
 
 global_event_bus = GlobalEventBus()

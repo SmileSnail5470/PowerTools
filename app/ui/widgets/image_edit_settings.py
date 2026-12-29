@@ -12,6 +12,7 @@ from app.ui.library.qfluentwidgets import FluentIcon, setFont
 from app.ui.widgets.reference_image_editor import ReferenceImageEditorDialog
 from app.ui.widgets.image_preview_widget import ScrollBar
 from app.ui.widgets.toggle_switch_widget import ToggleSwitch
+from app.ui.widgets.outpaint_settings import OutpaintSettingsPanel
 
 
 def _card_colors():
@@ -67,6 +68,18 @@ class SectionHeading(QWidget):
             description_label.setStyleSheet("color: %s; background: transparent;" % colors["muted"])
             text_layout.addWidget(description_label)
         layout.addLayout(text_layout, 1)
+
+
+class _ElidedTextLabel(QLabel):
+    def __init__(self, text: str, parent=None):
+        super().__init__(text, parent)
+        self._full_text = text
+        self.setWordWrap(False)
+        self.setMinimumWidth(0)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.setText(self.fontMetrics().elidedText(self._full_text, Qt.ElideRight, self.contentsRect().width()))
 
 
 class _CheckerIcon(QWidget):
@@ -736,7 +749,30 @@ class ReferenceImageCard(SettingsSection):
             self.area_info.setText(self.tr("{0} 张参考图已保存至缓存").format(edited_count))
 
 
-def _create_edit_mode_selector(parent, reference_card, resolution_settings_card, on_mode_changed=None):
+def _propagate_geometry_update_impl(widget):
+    for stack in widget.findChildren(QStackedWidget):
+        if stack.layout() is not None:
+            stack.layout().invalidate()
+    current = widget
+    for _ in range(12):
+        if current is None:
+            break
+        layout = current.layout()
+        if layout is not None:
+            layout.invalidate()
+            layout.activate()
+        current.updateGeometry()
+        current.adjustSize()
+        parent_widget = current.parentWidget()
+        if parent_widget is None:
+            break
+        if isinstance(parent_widget, QAbstractScrollArea):
+            parent_widget.updateGeometry()
+            break
+        current = parent_widget
+
+
+def _create_edit_mode_selector(parent, reference_card, resolution_settings_card, on_mode_changed=None, show_outpaint=False):
     colors = _card_colors()
     selector = QWidget(parent)
     layout = QVBoxLayout(selector)
@@ -759,10 +795,14 @@ def _create_edit_mode_selector(parent, reference_card, resolution_settings_card,
     group = QButtonGroup(selector)
     group.setExclusive(True)
     mode_buttons = {}
-    modes = (
-        ("image_edit", "图像编辑", "基于参考图编辑", FluentIcon.EDIT, "#2563eb", "#eff6ff", "#dbeafe"),
-        ("text_to_image", "文生图", "根据文字生成图像", FluentIcon.PHOTO, "#7c3aed", "#f5f3ff", "#ede9fe"),
-    )
+    modes = [
+        ("image_edit", "图像编辑", "参考图编辑", FluentIcon.EDIT, "#2563eb", "#eff6ff", "#dbeafe"),
+        ("text_to_image", "文生图", "文字生成图像", FluentIcon.PHOTO, "#7c3aed", "#f5f3ff", "#ede9fe"),
+    ]
+    if show_outpaint:
+        modes.append(
+            ("outpaint", "智能扩图", "延展画布边界", FluentIcon.ZOOM, "#0f6cbd", "#eff6ff", "#dbeafe")
+        )
     for mode, title, description, icon, icon_color, tint_color, checked_border_color in modes:
         button = QPushButton(selector)
         button.setObjectName(mode)
@@ -790,16 +830,16 @@ def _create_edit_mode_selector(parent, reference_card, resolution_settings_card,
         """ % {**colors, "tint_color": tint_color, "icon_color": icon_color})
 
         card_layout = QHBoxLayout(button)
-        card_layout.setContentsMargins(10, 8, 10, 8)
-        card_layout.setSpacing(9)
+        card_layout.setContentsMargins(5 if show_outpaint else 10, 8, 5 if show_outpaint else 10, 8)
+        card_layout.setSpacing(4 if show_outpaint else 9)
 
         icon_container = QLabel(button)
-        icon_container.setFixedSize(34, 34)
+        icon_size = 22 if show_outpaint else 34
+        icon_container.setFixedSize(icon_size, icon_size)
         icon_container.setAlignment(Qt.AlignCenter)
-        icon_container.setStyleSheet(
-            "background: %s; border-radius: 10px; border: none;" % tint_color
-        )
-        icon_container.setPixmap(icon.icon(color=QColor(icon_color)).pixmap(QSize(18, 18)))
+        icon_container.setStyleSheet("background: %s; border-radius: 9px; border: none;" % tint_color)
+        icon_px = 14 if show_outpaint else 18
+        icon_container.setPixmap(icon.icon(color=QColor(icon_color)).pixmap(QSize(icon_px, icon_px)))
         icon_container.setAttribute(Qt.WA_TransparentForMouseEvents)
         card_layout.addWidget(icon_container, 0, Qt.AlignVCenter)
 
@@ -807,13 +847,12 @@ def _create_edit_mode_selector(parent, reference_card, resolution_settings_card,
         text_layout.setContentsMargins(0, 0, 0, 0)
         text_layout.setSpacing(2)
         text_layout.setAlignment(Qt.AlignVCenter)
-        title_label = QLabel(title, button)
-        setFont(title_label, 12, QFont.DemiBold)
+        title_label = _ElidedTextLabel(title, button)
+        setFont(title_label, 11 if show_outpaint else 12, QFont.DemiBold)
         title_label.setStyleSheet("color: %s; background: transparent;" % colors["primary"])
         title_label.setAttribute(Qt.WA_TransparentForMouseEvents)
-        description_label = QLabel(description, button)
-        description_label.setWordWrap(False)
-        setFont(description_label, 10)
+        description_label = _ElidedTextLabel(description, button)
+        setFont(description_label, 9 if show_outpaint else 10)
         description_label.setStyleSheet("color: %s; background: transparent;" % colors["secondary"])
         description_label.setAttribute(Qt.WA_TransparentForMouseEvents)
         text_layout.addWidget(title_label)
@@ -827,36 +866,22 @@ def _create_edit_mode_selector(parent, reference_card, resolution_settings_card,
     layout.addWidget(cards_container)
     mode_buttons["image_edit"].setChecked(True)
 
-    def _propagate_geometry_update():
-        widget = parent
-        for _ in range(12):
-            if widget is None:
-                break
-            lyt = widget.layout()
-            if lyt is not None:
-                lyt.invalidate()
-                lyt.activate()
-            widget.updateGeometry()
-            widget.adjustSize()
-            parent_widget = widget.parentWidget()
-            if parent_widget is None:
-                break
-            if isinstance(parent_widget, QAbstractScrollArea):
-                parent_widget.updateGeometry()
-                break
-            widget = parent_widget
-
     def set_mode(mode: str):
         is_image_edit = mode == "image_edit"
-        reference_card.setVisible(is_image_edit)
-        resolution_settings_card.set_image_edit_mode(is_image_edit)
+        is_outpaint = mode == "outpaint"
+        if not is_outpaint:
+            reference_card.setVisible(is_image_edit)
+            resolution_settings_card.set_image_edit_mode(is_image_edit)
         if on_mode_changed is not None:
             on_mode_changed(mode)
-        _propagate_geometry_update()
-        QTimer.singleShot(0, _propagate_geometry_update)
+        global_event_bus.imageEdit_TaskTypeChanged.emit(mode)
+        _propagate_geometry_update_impl(parent)
+        QTimer.singleShot(0, lambda: _propagate_geometry_update_impl(parent))
 
     mode_buttons["image_edit"].clicked.connect(lambda: set_mode("image_edit"))
     mode_buttons["text_to_image"].clicked.connect(lambda: set_mode("text_to_image"))
+    if show_outpaint:
+        mode_buttons["outpaint"].clicked.connect(lambda: set_mode("outpaint"))
     return selector
 
 
@@ -1161,38 +1186,51 @@ class PrecisionEditSettingsPanel(QWidget):
         self.reference_image_card = ReferenceImageCard(params, self)
         self.resolution_settings_card = ResolutionSettingsCard(params, self)
         self.prompt_editor_card = PromptEditorCard(params, self)
+
+        self.normal_settings = QWidget(self)
+        normal_layout = QVBoxLayout(self.normal_settings)
+        normal_layout.setContentsMargins(0, 0, 0, 0)
+        normal_layout.setSpacing(14)
+        normal_layout.addWidget(self.prompt_editor_card)
+        normal_layout.addWidget(self.reference_image_card)
+        normal_layout.addWidget(self.resolution_settings_card)
+
+        self.outpaint_settings = OutpaintSettingsPanel(self)
+        self.settings_host = QWidget(self)
+        self.settings_layout = QVBoxLayout(self.settings_host)
+        self.settings_layout.setContentsMargins(0, 0, 0, 0)
+        self.settings_layout.setSpacing(0)
+        self.settings_layout.addWidget(self.normal_settings)
+        self.outpaint_settings.hide()
+
         self.mode_selector = _create_edit_mode_selector(
             self,
             self.reference_image_card,
             self.resolution_settings_card,
-            lambda mode: self.prompt_editor_card.set_alpha_template_visible(mode == "text_to_image"),
+            lambda mode: self._on_mode_changed(mode),
+            show_outpaint=True,
         )
         layout.addWidget(self.mode_selector)
-        layout.addWidget(self.prompt_editor_card)
-        layout.addWidget(self.reference_image_card)
-        layout.addWidget(self.resolution_settings_card)
+        layout.addWidget(self.settings_host)
+
+    def _on_mode_changed(self, mode: str):
+        active = self.outpaint_settings if mode == "outpaint" else self.normal_settings
+        inactive = self.normal_settings if mode == "outpaint" else self.outpaint_settings
+        if self.settings_layout.count() and self.settings_layout.itemAt(0).widget() is not active:
+            self.settings_layout.takeAt(0)
+        inactive.hide()
+        if self.settings_layout.count() == 0:
+            self.settings_layout.addWidget(active)
+        active.show()
+        self.prompt_editor_card.set_alpha_template_visible(mode == "text_to_image")
+        _propagate_geometry_update_impl(self)
+        QTimer.singleShot(0, lambda: _propagate_geometry_update_impl(self))
 
     def apply_example(self, prompt: str, reference_paths: list[str], image_edit_mode: bool):
         self.prompt_editor_card.set_prompt(prompt)
         self.reference_image_card.set_reference_paths(reference_paths, emit_event=False)
         mode = "image_edit" if image_edit_mode else "text_to_image"
         self.mode_selector.findChild(QPushButton, mode).click()
-
-
-class _CurrentPageStackedWidget(QStackedWidget):
-    def sizeHint(self) -> QSize:
-        size_hint = super().sizeHint()
-        current_widget = self.currentWidget()
-        if current_widget is not None:
-            size_hint.setHeight(current_widget.sizeHint().height())
-        return size_hint
-
-    def minimumSizeHint(self) -> QSize:
-        size_hint = super().minimumSizeHint()
-        current_widget = self.currentWidget()
-        if current_widget is not None:
-            size_hint.setHeight(current_widget.minimumSizeHint().height())
-        return size_hint
 
 
 MODEL_SETTINGS_PANELS = {
@@ -1240,19 +1278,22 @@ class ParameterSettingsCard(QFrame):
         header_layout.addWidget(divider, 1)
         layout.addWidget(header)
 
-        self.stack = _CurrentPageStackedWidget(self)
-        self.stack.setStyleSheet("QStackedWidget { background: transparent; border: none; }")
+        self.stack = QWidget(self)
+        self.stack.setStyleSheet("QWidget { background: transparent; border: none; }")
+        self.stack_layout = QVBoxLayout(self.stack)
+        self.stack_layout.setContentsMargins(0, 0, 0, 0)
+        self.stack_layout.setSpacing(0)
         layout.addWidget(self.stack)
 
         for model_name, panel_type in MODEL_SETTINGS_PANELS.items():
             panel = panel_type(params, self.stack)
             panel.prompt_editor_card.demo_toggled.connect(lambda visible, card=self: card.demo_toggled.emit(visible))
             self._panels[model_name] = panel
-            self.stack.addWidget(panel)
+            panel.hide()
 
         self._placeholder = QLabel(self.tr("该模型暂无参数设置"), self)
         self._placeholder.setAlignment(Qt.AlignCenter)
-        self.stack.addWidget(self._placeholder)
+        self._placeholder.hide()
 
     def sizeHint(self) -> QSize:
         layout = self.layout()
@@ -1274,15 +1315,29 @@ class ParameterSettingsCard(QFrame):
             panel.prompt_editor_card.set_demo_visible(visible)
 
     def set_model(self, model_name: str):
+        if model_name != "precision_edit":
+            precision_panel = self._panels.get("precision_edit")
+            if precision_panel is not None and precision_panel.mode_selector.findChild(QPushButton, "outpaint").isChecked():
+                precision_panel.mode_selector.findChild(QPushButton, "image_edit").click()
         panel = self._panels.get(model_name, self._placeholder)
         for stacked_panel in [*self._panels.values(), self._placeholder]:
             if stacked_panel is not panel:
                 stacked_panel.hide()
-        if self.stack.currentWidget() is not panel:
-            self.stack.setCurrentWidget(panel)
+        if self.stack_layout.count() and self.stack_layout.itemAt(0).widget() is not panel:
+            self.stack_layout.takeAt(0)
+        if self.stack_layout.count() == 0:
+            self.stack_layout.addWidget(panel)
         panel.show()
+        if model_name == "precision_edit":
+            checked_mode = next(
+                (mode for mode in ("outpaint", "text_to_image", "image_edit")
+                 if panel.mode_selector.findChild(QPushButton, mode).isChecked()),
+                "image_edit",
+            )
+            global_event_bus.imageEdit_TaskTypeChanged.emit(checked_mode)
         panel_layout = panel.layout()
         if panel_layout is not None:
+            panel_layout.invalidate()
             panel_layout.activate()
         self.stack.updateGeometry()
         self.updateGeometry()
@@ -1290,9 +1345,7 @@ class ParameterSettingsCard(QFrame):
         def refresh_geometry():
             if not self.isVisible():
                 return
-            self.layout().activate()
-            self.stack.updateGeometry()
-            self.update()
+            _propagate_geometry_update_impl(self)
 
         QTimer.singleShot(0, refresh_geometry)
 

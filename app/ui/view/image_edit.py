@@ -22,6 +22,8 @@ from app.ui.widgets.image_preview_widget import SyncImageViewer, ImageNavigation
 from app.ui.widgets.status_bar_widget import StatusInfoWidget
 from app.ui.widgets.task_info_messagebox_widget import TaskInfoMessageBox
 from app.ui.widgets.image_edit_settings import ParameterSettingsCard
+from app.ui.widgets.outpaint_preview import OutpaintPreviewWidget
+from app.ui.widgets.outpaint_state import outpaint_state
 from app.ui.common.event_bus import global_event_bus
 from app.controllers.task_manager import global_task_manager
 from app.ui.common.task_params import bind_widget_to_param, LayeredTaskParams
@@ -1020,6 +1022,7 @@ class ModelSelectCard(HeaderCardWidget):
     def _on_tab_changed(self, index, checked):
         if not checked:
             return
+        outpaint_state.set_mode("video" if index == 1 else "image")
         self.stacked_widget.setCurrentIndex(index)
         target_pool = self.image_cards if index == 0 else self.video_cards
         if target_pool:
@@ -1194,8 +1197,10 @@ class PreviewWidget(QWidget):
 
         self.demo_widget = DemoShowcaseWidget(self.view_stack)
         self.demo_widget.apply_requested.connect(self.demo_apply_requested)
+        self.outpaint_preview = OutpaintPreviewWidget(self.view_stack)
         self.view_stack.addWidget(normal_preview)
         self.view_stack.addWidget(self.demo_widget)
+        self.view_stack.addWidget(self.outpaint_preview)
         main_layout.addWidget(self.view_stack, 1)
 
         self.files_preview_info = {}
@@ -1206,6 +1211,8 @@ class PreviewWidget(QWidget):
         global_event_bus.imageEdit_PreviewFile.connect(self._on_preview_file)
         global_event_bus.imageEdit_ImageNavigationInit.connect(self._on_navigation_init)
         global_event_bus.imageEdit_PreviewMode.connect(self._update_preview_mode)
+        global_event_bus.imageEdit_TaskTypeChanged.connect(self._on_task_type_changed)
+        global_event_bus.imageEdit_OutpaintGenerate.connect(self.outpaint_preview.generate)
 
     def set_demo_visible(self, visible: bool):
         self.view_stack.setCurrentWidget(self.demo_widget if visible else self.view_stack.widget(0))
@@ -1213,6 +1220,18 @@ class PreviewWidget(QWidget):
         if visible:
             QTimer.singleShot(0, self.demo_widget._refresh_geometry)
             QTimer.singleShot(1, self.demo_widget._refresh_geometry)
+
+    def _on_task_type_changed(self, mode: str):
+        if mode == "outpaint":
+            if self.view_stack.currentWidget() is self.demo_widget:
+                self.set_demo_visible(False)
+            self.view_stack.setCurrentWidget(self.outpaint_preview)
+            if not outpaint_state.has_image:
+                reference_paths = image_edit_params.get_param("task.reference_paths") or []
+                if reference_paths and os.path.isfile(reference_paths[0]):
+                    self.outpaint_preview.load_file(reference_paths[0])
+        elif self.view_stack.currentWidget() is self.outpaint_preview:
+            self.view_stack.setCurrentWidget(self.view_stack.widget(0))
 
     def _update_preview_mode(self, mode):
         if mode == "single":
@@ -1488,6 +1507,9 @@ class HeaderWidget(QWidget):
         self.process_btn.clicked.connect(self._on_process)
 
     def _on_process(self):
+        if image_edit_params.get_param("task.task_type") == "outpaint":
+            self._on_outpaint_process()
+            return
         error_msg = image_edit_params.validate()
         if not cfg.get(cfg.localImageEditEnabled):
             error_msg = self.tr("请在设置页面打开 '图像编辑' 能力开关")
@@ -1567,6 +1589,27 @@ class HeaderWidget(QWidget):
             parent=self
         )
 
+    def _on_outpaint_process(self):
+        error_msg = image_edit_params.validate()
+        if not cfg.get(cfg.localImageEditEnabled):
+            error_msg = self.tr("请在设置页面打开 '图像编辑' 能力开关")
+        if not error_msg and not outpaint_state.has_image:
+            error_msg = self.tr("请先上传一张图片")
+        if error_msg:
+            MessageBox(title=self.tr("提醒"), content=error_msg, parent=self.window()).exec()
+            return
+        global_event_bus.imageEdit_OutpaintGenerate.emit()
+        TeachingTip.create(
+            target=self.process_btn,
+            icon=InfoBarIcon.SUCCESS,
+            title=self.tr("通知"),
+            content=self.tr("任务提交成功"),
+            isClosable=True,
+            tailPosition=TeachingTipTailPosition.BOTTOM,
+            duration=2000,
+            parent=self
+        )
+
     def _task_progress(self, input_path, value, msg):
         if value == "EditStart":
             image_edit_task_status_model.finish_step(name=self.tr("准备任务"))
@@ -1612,6 +1655,8 @@ class ImageEdit(QWidget):
         right_content.demo_visibility_changed.connect(control_panel_widget.parameter_settings_card.set_demo_visible)
         right_content.demo_apply_requested.connect(lambda item: self._apply_demo_example(item, control_panel_widget, right_content))
         view_layout.addWidget(right_content, 7)
+        
+        global_event_bus.imageEdit_TaskTypeChanged.connect(lambda mode: image_edit_params.set_param("task.task_type", mode))
 
         main_layout.addLayout(view_layout)
 

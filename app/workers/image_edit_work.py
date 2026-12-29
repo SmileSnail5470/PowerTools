@@ -24,6 +24,7 @@ class _ImageEditTaskParams:
     prompt: str = ""
     reference_paths: list = field(default_factory=list)
     aspect_ratio: str = "1:1"
+    task_type: str = "image_edit"
 
 
 @dataclass
@@ -34,7 +35,7 @@ class ImageEditUIParams:
     _feature_name_: str | None = None
 
     def validate(self) -> str:
-        if not self.task.prompt.strip():
+        if self.task.task_type != "outpaint" and not self.task.prompt.strip():
             return "请输入编辑提示词"
         if not self.model.model_name:
             return "请选择编辑模型"
