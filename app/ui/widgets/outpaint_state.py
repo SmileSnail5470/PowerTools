@@ -43,7 +43,6 @@ class OutpaintState(QObject):
     changed = Signal(str)
     image_changed = Signal()
     generate_requested = Signal()
-    status_message = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -208,7 +207,6 @@ class OutpaintState(QObject):
             self.invalidate_result()
             self.notify("ext")
             self.notify("rebuild")
-        self.status_message.emit("已重置画布布局")
 
     def invalidate_result(self):
         if not self.has_result:
@@ -231,7 +229,6 @@ class OutpaintState(QObject):
             return False
         image = pixmap if pixmap is not None else QPixmap(file_path)
         if image.isNull():
-            self.status_message.emit("文件读取失败，请换一个文件")
             return False
         if stage_size is not None:
             self.stage_size = stage_size
@@ -259,7 +256,6 @@ class OutpaintState(QObject):
             self.notify("ext")
             self.notify("rebuild")
         self.image_changed.emit()
-        self.status_message.emit(f"已载入 {self.img_w} × {self.img_h}，缩放 {round(self.zoom * 100)}%")
         return True
 
     def clear_image(self):

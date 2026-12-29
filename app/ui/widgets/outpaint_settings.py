@@ -1,7 +1,7 @@
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor, QFont
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
-    QButtonGroup, QColorDialog, QGridLayout, QHBoxLayout, QLabel, QPushButton, 
+    QButtonGroup, QGridLayout, QHBoxLayout, QLabel, QPushButton,
     QSlider, QTextEdit, QVBoxLayout, QWidget
 )
 from app.ui.library.qfluentwidgets import FlowLayout, setFont
@@ -220,11 +220,23 @@ class OutpaintSettingsPanel(QWidget):
             row = QHBoxLayout()
             row.setContentsMargins(0, 0, 0, 0)
             row.setSpacing(10)
-            label = QLabel("%s %s" % (arrow_map[direction], DIR_LABEL[direction]), self.auto_controls)
-            label.setFixedWidth(46)
+            label_widget = QWidget(self.auto_controls)
+            label_widget.setFixedWidth(46)
+            label_layout = QHBoxLayout(label_widget)
+            label_layout.setContentsMargins(0, 0, 0, 0)
+            label_layout.setSpacing(2)
+            arrow_label = QLabel(arrow_map[direction], label_widget)
+            arrow_label.setFixedWidth(14)
+            arrow_label.setAlignment(Qt.AlignCenter)
+            setFont(arrow_label, 11)
+            arrow_label.setStyleSheet("color: %s; background: transparent;" % _TEXT_2)
+            label_layout.addWidget(arrow_label)
+            label = QLabel(DIR_LABEL[direction], label_widget)
+            label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
             setFont(label, 11)
             label.setStyleSheet("color: %s; background: transparent;" % _TEXT_2)
-            row.addWidget(label)
+            label_layout.addWidget(label)
+            row.addWidget(label_widget)
 
             slider = QSlider(Qt.Horizontal, self.auto_controls)
             slider.setRange(0, 200)
@@ -247,13 +259,16 @@ class OutpaintSettingsPanel(QWidget):
                     width: 15px;
                     height: 15px;
                     margin: -6px 0;
-                    background: #ffffff;
-                    border: 1px solid rgba(0,0,0,.15);
+                    background: #0f6cbd;
+                    border: 1px solid #0b5aa6;
                     border-radius: 8px;
                 }
                 QSlider::handle:horizontal:hover {
-                    background: #eff6ff;
-                    border-color: #0f6cbd;
+                    background: #0b5aa6;
+                    border-color: #084c8c;
+                }
+                QSlider::handle:horizontal:pressed {
+                    background: #084c8c;
                 }
             """)
             slider.valueChanged.connect(lambda value, d=direction: self._on_slider(d, value))
@@ -277,17 +292,7 @@ class OutpaintSettingsPanel(QWidget):
         self.outpaint_switch = ToggleSwitch(parent=self.auto_controls, width=40, height=20, on_color=_ACCENT)
         self.outpaint_switch.setActive(outpaint_state.show_outpaint, animated=False)
         self.outpaint_switch.toggled.connect(self._on_show_outpaint_toggled)
-        self.color_button = QPushButton(self.auto_controls)
-        self.color_button.setFixedSize(18, 18)
-        self.color_button.setCursor(Qt.PointingHandCursor)
-        self.color_button.clicked.connect(self._choose_outpaint_color)
-        right_widget = QWidget(self.auto_controls)
-        right_layout = QHBoxLayout(right_widget)
-        right_layout.setContentsMargins(0, 0, 0, 0)
-        right_layout.setSpacing(10)
-        right_layout.addWidget(self.color_button)
-        right_layout.addWidget(self.outpaint_switch)
-        auto_layout.addWidget(self._wrap_switch_row("显示扩图区域", right_widget, self.auto_controls))
+        auto_layout.addWidget(self._wrap_switch_row("显示扩图区域", self.outpaint_switch, self.auto_controls))
         canvas_section.addWidget(self.auto_controls)
 
         self.custom_controls = QWidget(self)
@@ -357,11 +362,6 @@ class OutpaintSettingsPanel(QWidget):
             self._sync_sliders()
             self._sync_ratio_chips()
             self._sync_custom_controls()
-            color = QColor(outpaint_state.outpaint_color)
-            self.color_button.setStyleSheet(
-                "QPushButton { background: %s; border: 1px solid rgba(0,0,0,.18); border-radius: 4px; }"
-                % color.name()
-            )
         finally:
             self._syncing = False
 
@@ -426,13 +426,6 @@ class OutpaintSettingsPanel(QWidget):
             outpaint_state.show_outpaint = checked
             outpaint_state.notify("show_outpaint")
 
-    def _choose_outpaint_color(self):
-        initial = QColor(outpaint_state.outpaint_color)
-        color = QColorDialog.getColor(initial, self, "选择扩图区域颜色")
-        if color.isValid():
-            outpaint_state.outpaint_color = color.name()
-            outpaint_state.notify("outpaint_color")
-
     def _on_ratio_preset(self, value):
         if value == "free":
             outpaint_state.apply_ratio(None)
@@ -446,7 +439,3 @@ class OutpaintSettingsPanel(QWidget):
     def _on_lock_toggled(self):
         outpaint_state.ratio_locked = not outpaint_state.ratio_locked
         outpaint_state.notify("ratio_lock")
-        outpaint_state.status_message.emit(
-            "已锁定宽高比，拖一边其它边自动补齐"
-            if outpaint_state.ratio_locked else "已解锁，可自由拖动每一边"
-        )

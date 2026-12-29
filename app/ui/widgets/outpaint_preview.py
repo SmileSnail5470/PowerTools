@@ -65,14 +65,21 @@ def _segmented(options, parent=None, small=True, embedded=False):
                 font-weight: 500;
                 padding: 0 %s;
             }
-            QPushButton:hover { color: #1a1a1f; }
-            QPushButton:checked { color: #0f6cbd; background: %s; }
+            QPushButton:hover { color: #1a1a1f; border-radius: %s; }
+            QPushButton:checked {
+                color: #0f6cbd;
+                background: %s;
+                border: none;
+                border-radius: %s;
+            }
             QPushButton:disabled { color: #94a3b8; }
         """ % (
-            "14px" if embedded else "6px",
+            "13px" if embedded else "6px",
             "11px" if small else "12px",
             "9px" if small else "12px",
+            "13px" if embedded else "6px",
             "#e8f1fc" if embedded else "#ffffff",
+            "13px" if embedded else "6px",
         ))
         group.addButton(button)
         layout.addWidget(button)
@@ -920,6 +927,7 @@ class OutpaintPreviewWidget(QWidget):
         self._generate_timer.setInterval(30)
         self._generate_timer.timeout.connect(self._on_generate_tick)
         self._generate_start = None
+        self._image_anchor = None
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -939,7 +947,6 @@ class OutpaintPreviewWidget(QWidget):
         outpaint_state.changed.connect(self._on_state_changed)
         outpaint_state.image_changed.connect(self._on_image_changed)
         outpaint_state.generate_requested.connect(self.generate)
-        outpaint_state.status_message.connect(self._on_status_message)
         self.rebuild()
 
     def _on_state_changed(self, key: str):
@@ -951,7 +958,9 @@ class OutpaintPreviewWidget(QWidget):
             self.rebuild(center=False)
         elif key in ("rebuild", "ratio_mode"):
             self.rebuild(center=True)
-        elif key in ("ext", "show_outpaint", "outpaint_color", "ratio", "ratio_lock"):
+        elif key == "ext":
+            self.layout_canvas(keep_image=True)
+        elif key in ("show_outpaint", "ratio", "ratio_lock"):
             self.layout_canvas()
         elif key == "view":
             self.rebuild()
@@ -967,9 +976,6 @@ class OutpaintPreviewWidget(QWidget):
         self.stage.resolution_capsule.sync()
         self.stage.zoom_capsule.sync()
         self.statusbar.sync()
-
-    def _on_status_message(self, message: str):
-        self.setToolTip(message)
 
     def _switch_to_edit(self):
         outpaint_state.view = "edit"
@@ -1022,7 +1028,15 @@ class OutpaintPreviewWidget(QWidget):
         self._sync_capsules()
         self.statusbar.sync()
 
-    def layout_canvas(self, center: bool = False):
+    def _image_offset(self):
+        state = outpaint_state
+        z = state.zoom
+        return QPointF(
+            ((state.ext["l"] + state.ext["r"]) / 2 + state.offset["x"]) * z,
+            ((state.ext["t"] + state.ext["b"]) / 2 + state.offset["y"]) * z,
+        )
+
+    def layout_canvas(self, center: bool = False, keep_image: bool = False):
         state = outpaint_state
         if not state.has_image:
             return
@@ -1036,8 +1050,19 @@ class OutpaintPreviewWidget(QWidget):
         pw = max(cw + PAD * 2, vp.width())
         ph = max(ch + PAD * 2, vp.height())
         self.stage.plane.resize(round(pw), round(ph))
-        if center:
-            state.canvas_pos = QPoint(round((pw - cw) / 2), round((ph - ch) / 2))
+        offset = self._image_offset()
+        if center or self._image_anchor is None:
+            if center:
+                state.canvas_pos = QPoint(round((pw - cw) / 2), round((ph - ch) / 2))
+            self._image_anchor = QPointF(state.canvas_pos.x(), state.canvas_pos.y()) + offset
+        elif keep_image:
+            # 保持原图在画布中的屏幕位置固定，只让四周扩图区域随之变化
+            state.canvas_pos = QPoint(
+                round(self._image_anchor.x() - offset.x()),
+                round(self._image_anchor.y() - offset.y()),
+            )
+        else:
+            self._image_anchor = QPointF(state.canvas_pos.x(), state.canvas_pos.y()) + offset
         self.stage.canvas.move(state.canvas_pos)
         self.stage.canvas.resize(max(1, round(cw)), max(1, round(ch)))
         self.stage.canvas.update()
@@ -1067,11 +1092,9 @@ class OutpaintPreviewWidget(QWidget):
         if path.lower().endswith((".mp4", ".mov", ".avi", ".mkv")):
             pixmap = self._extract_video_frame(path)
             if pixmap is None:
-                outpaint_state.status_message.emit("视频首帧读取失败，请换一个文件")
                 return
             outpaint_state.file_is_video = True
             outpaint_state.load_file(path, stage_size, pixmap=pixmap)
-            outpaint_state.status_message.emit("已提取视频首帧，开始扩图")
         else:
             outpaint_state.load_file(path, stage_size)
 
@@ -1132,7 +1155,6 @@ class OutpaintPreviewWidget(QWidget):
             state.view = "compare"
             self.stage.generating.hide()
             self.rebuild()
-            state.status_message.emit("生成完成，拖动分割线对比效果")
 
     def download_result(self):
         state = outpaint_state
@@ -1144,5 +1166,4 @@ class OutpaintPreviewWidget(QWidget):
             "图片文件 (*.jpg *.jpeg *.png)",
         )
         if path:
-            if state.result.save(path):
-                state.status_message.emit("结果已保存至 " + path)
+            state.result.save(path)
