@@ -1,5 +1,5 @@
 import os
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup, QFileDialog, QFrame, QGraphicsBlurEffect,
@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 from app.ui.library.qfluentwidgets import setFont
-from app.ui.widgets.outpaint_state import GENERATE_STEPS, PAD, clamp, outpaint_state
+from app.ui.widgets.outpaint_state import PAD, clamp, outpaint_state
 from app.ui.widgets.svg_icon import SvgIconButton
 
 
@@ -343,7 +343,7 @@ class OutpaintCanvasWidget(QWidget):
 
     def mousePressEvent(self, event):
         state = outpaint_state
-        if state.generating or not state.has_image or event.button() != Qt.LeftButton:
+        if not state.has_image or event.button() != Qt.LeftButton:
             return
         edge = self._hit_edge(event.position())
         width, height = state.compute_size()
@@ -676,83 +676,6 @@ class OutpaintEmptyState(QWidget):
         )
 
 
-class _ProgressRing(QWidget):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setFixedSize(54, 54)
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        rect = QRectF(3, 3, 48, 48)
-        painter.setBrush(Qt.NoBrush)
-        painter.setPen(QPen(QColor(0, 0, 0, 18), 3.5))
-        painter.drawEllipse(rect)
-        painter.setPen(QPen(QColor(_ACCENT), 3.5, Qt.SolidLine, Qt.RoundCap))
-        span = -360 * outpaint_state.progress
-        painter.drawArc(rect, -90 * 16, int(span * 16))
-        painter.end()
-
-
-class OutpaintGeneratingOverlay(QWidget):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self._card = QWidget(self)
-        self._card.setFixedWidth(250)
-        self._card.setStyleSheet("QWidget { background: #ffffff; border: 1px solid %s; border-radius: 14px; }" % _STROKE)
-        card_layout = QVBoxLayout(self._card)
-        card_layout.setContentsMargins(24, 20, 24, 20)
-        card_layout.setSpacing(6)
-        card_layout.setAlignment(Qt.AlignCenter)
-        self._ring = _ProgressRing(self._card)
-        card_layout.addWidget(self._ring, 0, Qt.AlignCenter)
-        self._title = QLabel("正在生成扩图…", self._card)
-        setFont(self._title, 13, QFont.DemiBold)
-        self._title.setAlignment(Qt.AlignCenter)
-        self._title.setStyleSheet("color: %s; background: transparent;" % _TEXT)
-        card_layout.addWidget(self._title)
-        self._sub = QLabel(GENERATE_STEPS[0], self._card)
-        setFont(self._sub, 11)
-        self._sub.setAlignment(Qt.AlignCenter)
-        self._sub.setStyleSheet("color: %s; background: transparent;" % _TEXT_3)
-        card_layout.addWidget(self._sub)
-        self._bar = QFrame(self._card)
-        self._bar.setFixedHeight(4)
-        self._bar.setStyleSheet("QFrame { background: #f2f2f6; border-radius: 2px; }")
-        card_layout.addWidget(self._bar)
-        self._pct = QLabel("0%", self._card)
-        setFont(self._pct, 10.5)
-        self._pct.setAlignment(Qt.AlignCenter)
-        self._pct.setStyleSheet("color: %s; background: transparent;" % _TEXT_3)
-        card_layout.addWidget(self._pct)
-
-        outer = QVBoxLayout(self)
-        outer.setAlignment(Qt.AlignCenter)
-        outer.addWidget(self._card, 0, Qt.AlignCenter)
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._card.move((self.width() - self._card.width()) // 2, (self.height() - self._card.height()) // 2)
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor(255, 255, 255, 140))
-        painter.end()
-
-    def update_progress(self):
-        self._sub.setText(outpaint_state.progress_sub)
-        self._pct.setText("%d%%" % round(outpaint_state.progress * 100))
-        fraction = outpaint_state.progress
-        self._bar.setStyleSheet(
-            "QFrame { background: qlineargradient(x1:0,y1:0,x2:1,y2:0,"
-            "stop:0 #0f6cbd stop:%0.3f #0f6cbd stop:%0.3f #f2f2f6 stop:1 #f2f2f6); border-radius: 2px; }"
-            % (fraction, fraction)
-        )
-        self._ring.update()
-        self.update()
-
-
 class OutpaintStage(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -788,8 +711,6 @@ class OutpaintStage(QWidget):
         self.canvas = OutpaintCanvasWidget(self, self.plane)
         self.compare = OutpaintCompareWidget(self.plane)
         self.empty = OutpaintEmptyState(self.choose_file, self)
-        self.generating = OutpaintGeneratingOverlay(self)
-        self.generating.hide()
         self.nav_capsule = OutpaintNavCapsule(self)
         self.resolution_capsule = OutpaintResolutionCapsule(self)
         self.zoom_capsule = OutpaintZoomCapsule(self)
@@ -847,7 +768,6 @@ class OutpaintStage(QWidget):
 
     def resize_overlay(self):
         self.empty.setGeometry(self.rect())
-        self.generating.setGeometry(self.rect())
         y = 6
         self.nav_capsule.move(14, y)
         self.resolution_capsule.move((self.width() - self.resolution_capsule.width()) // 2, y)
@@ -855,8 +775,6 @@ class OutpaintStage(QWidget):
         for capsule in (self.nav_capsule, self.resolution_capsule, self.zoom_capsule):
             capsule.setFixedHeight(36)
             capsule.raise_()
-        if self.generating.isVisible():
-            self.generating.raise_()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -892,10 +810,12 @@ class OutpaintStage(QWidget):
 
 
 class OutpaintStatusbar(QWidget):
+    label_default = "画布 - × -    |    原图 - × -    |    扩展 上 0% 下 0% 左 0% 右 0%    |    缩放 100%"
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFixedHeight(26)
-        self.label = QLabel(self)
+        self.label = QLabel(self, text=self.label_default)
         self.label.setAlignment(Qt.AlignVCenter | Qt.AlignLeft)
         setFont(self.label, 10.5)
         self.label.setStyleSheet("color: %s; background: transparent;" % _TEXT_3)
@@ -906,7 +826,7 @@ class OutpaintStatusbar(QWidget):
     def sync(self):
         state = outpaint_state
         if not state.has_image:
-            self.label.setText("")
+            self.label.setText(self.label_default)
             return
         width, height = state.compute_size()
         pct = lambda d: round(state.ext[d] / ((state.img_w if d in ("l", "r") else state.img_h) or 1) * 100)
@@ -926,10 +846,6 @@ class OutpaintPreviewWidget(QWidget):
         self.setObjectName("OutpaintPreviewPage")
         self.setStyleSheet("QWidget#OutpaintPreviewPage { background: #f4f4f9; }")
         self._syncing = False
-        self._generate_timer = QTimer(self)
-        self._generate_timer.setInterval(30)
-        self._generate_timer.timeout.connect(self._on_generate_tick)
-        self._generate_start = None
         self._image_anchor = None
 
         layout = QVBoxLayout(self)
@@ -949,7 +865,6 @@ class OutpaintPreviewWidget(QWidget):
 
         outpaint_state.changed.connect(self._on_state_changed)
         outpaint_state.image_changed.connect(self._on_image_changed)
-        outpaint_state.generate_requested.connect(self.generate)
         self.rebuild()
 
     def _on_state_changed(self, key: str):
@@ -1000,12 +915,8 @@ class OutpaintPreviewWidget(QWidget):
 
     def center_scroll(self):
         vp = self.stage.scroll.viewport()
-        self.stage.scroll.horizontalScrollBar().setValue(
-            max(0, round((self.stage.plane.width() - vp.width()) / 2))
-        )
-        self.stage.scroll.verticalScrollBar().setValue(
-            max(0, round((self.stage.plane.height() - vp.height()) / 2))
-        )
+        self.stage.scroll.horizontalScrollBar().setValue(max(0, round((self.stage.plane.width() - vp.width()) / 2)))
+        self.stage.scroll.verticalScrollBar().setValue(max(0, round((self.stage.plane.height() - vp.height()) / 2)))
 
     def rebuild(self, center: bool = False):
         state = outpaint_state
@@ -1013,7 +924,6 @@ class OutpaintPreviewWidget(QWidget):
         state.stage_size = (vp.width(), vp.height())
         show_empty = not state.has_image
         self.stage.empty.setVisible(show_empty)
-        self.stage.generating.setVisible(state.generating)
         if show_empty:
             self.stage.canvas.hide()
             self.stage.compare.hide()
@@ -1088,8 +998,6 @@ class OutpaintPreviewWidget(QWidget):
         self._sync_capsules()
 
     def load_file(self, path: str):
-        if outpaint_state.generating:
-            return
         viewport = self.stage.scroll.viewport()
         stage_size = (viewport.width(), viewport.height())
         if path.lower().endswith((".mp4", ".mov", ".avi", ".mkv")):
@@ -1117,47 +1025,27 @@ class OutpaintPreviewWidget(QWidget):
         except Exception:
             return None
 
-    def generate(self):
+    def set_result(self, result_path: str, reference_path: str = ""):
         state = outpaint_state
-        if not state.has_image or state.generating:
+        result = QPixmap(result_path)
+        if result.isNull():
             return
-        state.generating = True
-        if state.view == "compare":
-            state.view = "edit"
-            self.rebuild()
-        self.stage.generating.setVisible(True)
-        self.stage.generating.raise_()
-        self.stage.generating.update_progress()
-        import time
-        self._generate_start = time.monotonic()
-        self._generate_timer.start()
-        self._sync_capsules()
+        state.result = result
+        state.result_w = result.width()
+        state.result_h = result.height()
+        state.result_ox = state.offset["x"]
+        state.result_oy = state.offset["y"]
+        snapshot = QPixmap(reference_path) if reference_path else QPixmap()
+        if snapshot.isNull() and state.has_image:
+            snapshot = QPixmap.fromImage(state.build_reference_image())
+        state.snapshot = snapshot if not snapshot.isNull() else None
+        state.view = "compare"
+        self.rebuild()
 
     def _sync_capsules(self):
         self.stage.nav_capsule.sync()
         self.stage.resolution_capsule.sync()
         self.stage.zoom_capsule.sync()
-
-    def _on_generate_tick(self):
-        import time
-        state = outpaint_state
-        elapsed = (time.monotonic() - self._generate_start) * 1000
-        progress = clamp(elapsed / 1700, 0.0, 1.0)
-        state.progress = progress
-        state.progress_sub = GENERATE_STEPS[min(len(GENERATE_STEPS) - 1, int(progress * len(GENERATE_STEPS)))]
-        self.stage.generating.update_progress()
-        if progress >= 1:
-            self._generate_timer.stop()
-            state.result_w = round(state.compute_size()[0])
-            state.result_h = round(state.compute_size()[1])
-            state.result_ox = state.offset["x"]
-            state.result_oy = state.offset["y"]
-            state.result = state.build_result_image()
-            state.snapshot = state.build_snapshot()
-            state.generating = False
-            state.view = "compare"
-            self.stage.generating.hide()
-            self.rebuild()
 
     def download_result(self):
         state = outpaint_state

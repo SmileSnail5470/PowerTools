@@ -30,7 +30,8 @@ from app.ui.common.task_params import bind_widget_to_param, LayeredTaskParams
 from app.ui.common.task_status import TaskStatusModel
 from app.ui.common.utils import get_file_type, global_backend_info_cache
 from app.ui.common.config import cfg
-from app.workers.image_edit_work import ImageEditWork, ImageEditUIParams
+from app.workers.image_edit_work import ImageEditWork, ImageEditUIParams, resolve_outpaint_lora
+from app.workers.work_base import _resolve_hardware_variant
 from app.license.globals import feature_gate
 
 
@@ -1179,7 +1180,8 @@ class PreviewWidget(QWidget):
 
         normal_layout.addLayout(self.stack, 1)
 
-        bottom_layout = QHBoxLayout()
+        self.bottom_bar = QWidget(self)
+        bottom_layout = QHBoxLayout(self.bottom_bar)
         bottom_layout.setContentsMargins(0, 0, 0, 0)
         bottom_layout.setSpacing(4)
 
@@ -1193,8 +1195,6 @@ class PreviewWidget(QWidget):
         self.status_info_widget.cancel_requested.connect(self._cancel_tasks)
         bottom_layout.addWidget(self.status_info_widget, 2)
 
-        normal_layout.addLayout(bottom_layout)
-
         self.demo_widget = DemoShowcaseWidget(self.view_stack)
         self.demo_widget.apply_requested.connect(self.demo_apply_requested)
         self.outpaint_preview = OutpaintPreviewWidget(self.view_stack)
@@ -1202,6 +1202,7 @@ class PreviewWidget(QWidget):
         self.view_stack.addWidget(self.demo_widget)
         self.view_stack.addWidget(self.outpaint_preview)
         main_layout.addWidget(self.view_stack, 1)
+        main_layout.addWidget(self.bottom_bar)
 
         self.files_preview_info = {}
         self.media_type = "image"
@@ -1212,10 +1213,10 @@ class PreviewWidget(QWidget):
         global_event_bus.imageEdit_ImageNavigationInit.connect(self._on_navigation_init)
         global_event_bus.imageEdit_PreviewMode.connect(self._update_preview_mode)
         global_event_bus.imageEdit_TaskTypeChanged.connect(self._on_task_type_changed)
-        global_event_bus.imageEdit_OutpaintGenerate.connect(self.outpaint_preview.generate)
 
     def set_demo_visible(self, visible: bool):
         self.view_stack.setCurrentWidget(self.demo_widget if visible else self.view_stack.widget(0))
+        self.bottom_bar.setVisible(not visible)
         self.demo_visibility_changed.emit(visible)
         if visible:
             QTimer.singleShot(0, self.demo_widget._refresh_geometry)
@@ -1278,6 +1279,8 @@ class PreviewWidget(QWidget):
         if self.stack.currentIndex() == 0:
             self.stack.setCurrentIndex(1)
         self.image_navigation_widget.load_images([input_path], self.media_type)
+        if image_edit_params.get_param("task.task_type") == "outpaint":
+            self.outpaint_preview.set_result(output_path, input_path)
 
     def _on_preview_file(self, path):
         out = self.files_preview_info.get(path)
@@ -1551,6 +1554,9 @@ class HeaderWidget(QWidget):
         if reference_paths and len(reference_paths) > 1:
             preview_path = _compose_reference_preview(reference_paths) or input_path
 
+        self._submit_image_edit_task(input_path, preview_path)
+
+    def _submit_image_edit_task(self, input_path, preview_path):
         global_event_bus.imageEdit_ImageNavigationInit.emit()
         self.is_batch_task = False
 
@@ -1598,17 +1604,61 @@ class HeaderWidget(QWidget):
         if error_msg:
             MessageBox(title=self.tr("提醒"), content=error_msg, parent=self.window()).exec()
             return
-        global_event_bus.imageEdit_OutpaintGenerate.emit()
-        TeachingTip.create(
-            target=self.process_btn,
-            icon=InfoBarIcon.SUCCESS,
-            title=self.tr("通知"),
-            content=self.tr("任务提交成功"),
-            isClosable=True,
-            tailPosition=TeachingTipTailPosition.BOTTOM,
-            duration=2000,
-            parent=self
-        )
+        model_name = image_edit_params.get_param("model.model_name")
+        model_dir = os.path.join(cfg.get(cfg.localAIModelDeps), _resolve_hardware_variant(), "image_edit", model_name)
+        outpaint_lora = resolve_outpaint_lora(model_dir)
+        if not outpaint_lora:
+            MessageBox(
+                title=self.tr("提醒"),
+                content=self.tr("未找到智能扩图模型文件 outpaint.safetensors 请检查模型目录：\n{0}").format(model_dir),
+                parent=self.window(),
+            ).exec()
+            return
+        try:
+            cache_path = cfg.get(cfg.cachePath)
+            if not cache_path:
+                raise OSError("应用缓存目录未配置")
+            reference_dir = Path(cache_path) / "image_edit_outpaint"
+            reference_dir.mkdir(parents=True, exist_ok=True)
+            reference_path = str(reference_dir / (uuid.uuid4().hex + ".png"))
+            if not outpaint_state.build_reference_image().save(reference_path, "PNG"):
+                raise OSError("无法编码扩图参考图")
+        except OSError as exc:
+            MessageBox(
+                title=self.tr("提醒"),
+                content=self.tr("无法生成扩图参考图：{0}").format(exc),
+                parent=self.window(),
+            ).exec()
+            return
+        output_dir = image_edit_params.get_param("io.output_path")
+        if "_edited." in output_dir:
+            output_dir = os.path.dirname(output_dir)
+        original_path = outpaint_state.file_path or reference_path
+        basename = os.path.basename(original_path).rsplit(".", 1)
+        ext = basename[1].lower() if len(basename) > 1 else "png"
+        output_file = os.path.join(output_dir, "{0}_edited.{1}".format(basename[0], ext))
+        previous_prompt = image_edit_params.get_param("task.prompt")
+        previous_reference_paths = image_edit_params.get_param("task.reference_paths")
+        previous_aspect_ratio = image_edit_params.get_param("task.aspect_ratio")
+        image_edit_params.set_param("task.prompt", outpaint_state.prompt)
+        image_edit_params.set_param("task.reference_paths", [reference_path])
+        image_edit_params.set_param("task.aspect_ratio", "")
+        image_edit_params.set_param("task.outpaint_lora", outpaint_lora)
+        image_edit_params.set_param("io.output_path", output_file)
+        try:
+            w = TaskInfoMessageBox(image_edit_params, "image-edit", self.window())
+            if not w.exec():
+                return
+            allowed_use, error_msg = feature_gate.can_use(feature_name=feature_gate.get_feature_name(model_name), return_errmsg=True)
+            if not allowed_use:
+                MessageBox(title=self.tr("提醒"), content=error_msg, parent=self.window()).exec()
+                return
+            image_edit_params.params._feature_name_ = feature_gate.get_feature_name(model_name)
+            self._submit_image_edit_task(reference_path, reference_path)
+        finally:
+            image_edit_params.set_param("task.prompt", previous_prompt)
+            image_edit_params.set_param("task.reference_paths", previous_reference_paths)
+            image_edit_params.set_param("task.aspect_ratio", previous_aspect_ratio)
 
     def _task_progress(self, input_path, value, msg):
         if value == "EditStart":

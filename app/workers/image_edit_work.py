@@ -25,6 +25,14 @@ class _ImageEditTaskParams:
     reference_paths: list = field(default_factory=list)
     aspect_ratio: str = "1:1"
     task_type: str = "image_edit"
+    outpaint_lora: str = ""
+
+
+def resolve_outpaint_lora(model_dir: str) -> str:
+    candidate = os.path.join(model_dir, "outpaint.safetensors")
+    if os.path.isfile(candidate):
+        return candidate
+    return ""
 
 
 @dataclass
@@ -73,16 +81,24 @@ class ImageEditWork(BaseWorker):
         model_dir = os.path.join(self.deps_path, _resolve_hardware_variant(), "image_edit", model_name)
         if p._feature_name_ is not None:
             os.environ["_feature_name_"] = p._feature_name_
+        outpaint_lora = None
+        if p.task.task_type == "outpaint":
+            outpaint_lora = p.task.outpaint_lora or resolve_outpaint_lora(model_dir)
+            if not outpaint_lora or not os.path.isfile(outpaint_lora):
+                raise FileNotFoundError(f"未找到智能扩图 LoRA 模型文件: {outpaint_lora or model_dir}")
         if progress_cb:
             progress_cb("EditStart", "")
         inference = self._get_instance(model_dir, model_name)
         output_dir = os.path.dirname(output_path)
         os.makedirs(output_dir, exist_ok=True)
-        result = inference.infer(
-            prompt=prompt,
-            reference_paths=reference_paths,
-            aspect_ratio=p.task.aspect_ratio,
-        )
+        infer_kwargs = {
+            "prompt": prompt,
+            "reference_paths": reference_paths,
+            "aspect_ratio": p.task.aspect_ratio,
+        }
+        if outpaint_lora:
+            infer_kwargs["outpaint_lora"] = outpaint_lora
+        result = inference.infer(**infer_kwargs)
         result_img = result if isinstance(result, Image.Image) else Image.fromarray(result.astype(np.uint8))
         output_ext = os.path.splitext(output_path)[1].lower()
         if output_ext in (".jpg", ".jpeg"):

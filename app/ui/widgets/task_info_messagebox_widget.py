@@ -238,11 +238,16 @@ class TaskInfoMessageBox(MessageBoxBase):
         model_map = {"precision_edit": "精细编辑", "general_edit": "通用编辑"}
         if p.task.reference_paths:
             layout.addWidget(self._section_inputs(p.task.reference_paths))
+        aspect_ratio = p.task.aspect_ratio
+        if not aspect_ratio and p.task.task_type == "outpaint":
+            aspect_ratio = self.tr("保持画布尺寸")
         params = [
             (self.tr("编辑模型"),  model_map.get(p.model.model_name, p.model.model_name)),
             (self.tr("提示词"),    p.task.prompt),
-            (self.tr("画面比例"), p.task.aspect_ratio),
+            (self.tr("画面比例"), aspect_ratio),
         ]
+        if p.task.outpaint_lora:
+            params.append((self.tr("扩图模型"), p.task.outpaint_lora))
         layout.addWidget(self._section_params(self.tr("⚙️ 图像编辑参数"), params))
         layout.addWidget(self._section_output(p.io.output_path))
 

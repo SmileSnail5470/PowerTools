@@ -1,8 +1,6 @@
 import os
-import random
-from PySide6.QtCore import QObject, QRectF, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QImage, QLinearGradient, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene
+from PySide6.QtCore import QObject, Signal
+from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
 
 
 MAX_PREVIEW = 2048
@@ -21,7 +19,7 @@ PRESETS = [
     {"label": "3:2", "value": 1.5},
     {"label": "2:3", "value": 2 / 3},
 ]
-GENERATE_STEPS = ["分析画面结构", "延展边缘内容", "融合光照与纹理", "超分辨率增强"]
+OUTPAINT_FILL_VALUE = 128
 
 
 def clamp(value, low, high):
@@ -42,7 +40,6 @@ def ratio_to_pair(ratio: float):
 class OutpaintState(QObject):
     changed = Signal(str)
     image_changed = Signal()
-    generate_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -64,7 +61,6 @@ class OutpaintState(QObject):
         self.show_outpaint = True
         self.link_dirs = False
         self.outpaint_color = "#0f6cbd"
-        self.generating = False
         self.result = None
         self.snapshot = None
         self.result_w = 0
@@ -75,8 +71,6 @@ class OutpaintState(QObject):
         self.compare = {"pos": 50.0, "dir": "vertical"}
         self.prompt = ""
         self.count = 1
-        self.progress = 0.0
-        self.progress_sub = GENERATE_STEPS[0]
         self.stage_size = (800, 600)
         self._syncing = False
 
@@ -225,7 +219,7 @@ class OutpaintState(QObject):
                 self.notify("view")
 
     def load_file(self, file_path: str, stage_size=None, pixmap: QPixmap = None, file_name: str = ""):
-        if self.generating or not file_path:
+        if not file_path:
             return False
         image = pixmap if pixmap is not None else QPixmap(file_path)
         if image.isNull():
@@ -273,95 +267,18 @@ class OutpaintState(QObject):
         self.image_changed.emit()
         self.notify("rebuild")
 
-    def _outpaint_rgb(self):
-        color = QColor(self.outpaint_color)
-        if not color.isValid():
-            color = QColor("#0f6cbd")
-        return color.red(), color.green(), color.blue()
-
-    def build_result_image(self) -> QPixmap:
+    def build_reference_image(self) -> QImage:
         width, height = self.compute_size()
         w, h = max(1, round(width)), max(1, round(height))
-        ix = (width - self.img_w) / 2 + self.offset["x"]
-        iy = (height - self.img_h) / 2 + self.offset["y"]
-
-        canvas = QImage(w, h, QImage.Format_ARGB32_Premultiplied)
-        canvas.fill(QColor("#ffffff"))
+        ix = round((width - self.img_w) / 2 + self.offset["x"])
+        iy = round((height - self.img_h) / 2 + self.offset["y"])
+        canvas = QImage(w, h, QImage.Format_RGB32)
+        canvas.fill(QColor(OUTPAINT_FILL_VALUE, OUTPAINT_FILL_VALUE, OUTPAINT_FILL_VALUE))
         painter = QPainter(canvas)
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
-
-        # Blurred, slightly enlarged background fill
-        bw, bh = max(1, round(w * 1.16)), max(1, round(h * 1.16))
-        scaled = self.pixmap.scaled(bw, bh, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-        scene = QGraphicsScene()
-        item = QGraphicsPixmapItem(scaled)
-        blur = QGraphicsBlurEffect()
-        blur.setBlurRadius(26 / max(0.05, self.zoom))
-        item.setGraphicsEffect(blur)
-        scene.addItem(item)
-        scene.setSceneRect(0, 0, bw, bh)
-        blurred = QImage(bw, bh, QImage.Format_ARGB32_Premultiplied)
-        blurred.fill(QColor("#ffffff"))
-        bp = QPainter(blurred)
-        scene.render(bp)
-        bp.end()
-        painter.drawImage(QRectF(-w * 0.08, -h * 0.08, bw, bh), blurred)
-
-        # Feathered original image in the centre
-        layer = QImage(w, h, QImage.Format_ARGB32_Premultiplied)
-        layer.fill(Qt.transparent)
-        lp = QPainter(layer)
-        lp.setRenderHint(QPainter.SmoothPixmapTransform)
-        lp.drawPixmap(QRectF(ix, iy, self.img_w, self.img_h), self.pixmap, QRectF(self.pixmap.rect()))
-        lp.setCompositionMode(QPainter.CompositionMode_DestinationIn)
-        fw = min(46, self.img_w * 0.1)
-        fh = min(46, self.img_h * 0.1)
-        masks = [
-            (ix, 0, ix + fw, 0),
-            (ix + self.img_w, 0, ix + self.img_w - fw, 0),
-            (0, iy, 0, iy + fh),
-            (0, iy + self.img_h, 0, iy + self.img_h - fh),
-        ]
-        bounds = QRectF(0, 0, w, h)
-        for x1, y1, x2, y2 in masks:
-            gradient = QLinearGradient(x1, y1, x2, y2)
-            gradient.setColorAt(0.0, QColor(0, 0, 0, 0))
-            gradient.setColorAt(1.0, QColor(0, 0, 0, 255))
-            lp.fillRect(bounds, gradient)
-        lp.end()
-        painter.drawImage(0, 0, layer)
-
-        # Subtle film grain, matching the prototype
-        noise = QImage(64, 64, QImage.Format_ARGB32)
-        for y in range(64):
-            for x in range(64):
-                value = random.randint(0, 255)
-                noise.setPixelColor(x, y, QColor(value, value, value, random.randint(0, 12)))
-        painter.setOpacity(0.5)
-        painter.fillRect(bounds, QBrush(noise))
-        painter.setOpacity(1.0)
+        painter.drawPixmap(ix, iy, self.pixmap)
         painter.end()
-        return QPixmap.fromImage(canvas)
-
-    def build_snapshot(self) -> QPixmap:
-        width, height = self.compute_size()
-        w, h = max(1, round(width)), max(1, round(height))
-        r, g, b = self._outpaint_rgb()
-        canvas = QImage(w, h, QImage.Format_ARGB32_Premultiplied)
-        canvas.fill(QColor(r, g, b, round(255 * 0.17)))
-        painter = QPainter(canvas)
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.setRenderHint(QPainter.SmoothPixmapTransform)
-        painter.setOpacity(0.25)
-        painter.setPen(QPen(QColor(255, 255, 255, 140), 6))
-        for i in range(-h, w + 1, 16):
-            painter.drawLine(i, 0, i + h, h)
-        painter.setOpacity(1.0)
-        ix = (width - self.img_w) / 2 + self.offset["x"]
-        iy = (height - self.img_h) / 2 + self.offset["y"]
-        painter.drawPixmap(QRectF(ix, iy, self.img_w, self.img_h), self.pixmap, QRectF(self.pixmap.rect()))
-        painter.end()
-        return QPixmap.fromImage(canvas)
+        return canvas
 
 
 outpaint_state = OutpaintState()
