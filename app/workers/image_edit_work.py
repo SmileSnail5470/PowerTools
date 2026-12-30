@@ -55,6 +55,7 @@ class ImageEditUIParams:
 class ImageEditWork(BaseWorker):
     _instance = None
     _instance_model_dir = None
+    _default_outpaint_promot = "移除图像中的灰色区域，无缝自然延展为完整图像。"
 
     @classmethod
     def _get_instance(cls, model_dir, model_name):
@@ -92,7 +93,7 @@ class ImageEditWork(BaseWorker):
         output_dir = os.path.dirname(output_path)
         os.makedirs(output_dir, exist_ok=True)
         infer_kwargs = {
-            "prompt": prompt,
+            "prompt": prompt if outpaint_lora is None else self._default_outpaint_promot + prompt,
             "reference_paths": reference_paths,
             "aspect_ratio": p.task.aspect_ratio,
         }
