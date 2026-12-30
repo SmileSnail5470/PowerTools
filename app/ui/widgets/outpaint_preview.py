@@ -1,6 +1,7 @@
 import os
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer
+from PySide6.QtCore import QByteArray, QPoint, QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QButtonGroup, QFileDialog, QFrame, QGraphicsBlurEffect,
     QGraphicsDropShadowEffect, QGraphicsPixmapItem, QGraphicsScene,
@@ -38,6 +39,52 @@ def _icon_button(text: str, tooltip: str, parent=None, width: int = 30, height: 
     return button
 
 
+# 纯矢量图标
+_NAV_ICON_PATHS = {
+    "undo": '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+    "download": '<path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M5 19h14"/>',
+}
+
+
+def _nav_svg_renderer(icon_key: str, color: str) -> QSvgRenderer:
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+        'stroke="%s" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">%s</svg>'
+        % (color, _NAV_ICON_PATHS[icon_key])
+    )
+    return QSvgRenderer(QByteArray(svg.encode("utf-8")))
+
+
+class _VectorIconButton(QPushButton):
+    def __init__(self, icon_key: str, tooltip: str, parent=None, width=26, height=26, icon_size=15):
+        super().__init__(parent)
+        self.setToolTip(tooltip)
+        self.setFixedSize(width, height)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setAttribute(Qt.WA_Hover, True)
+        self._icon_size = icon_size
+        self._renderers = {
+            "normal": _nav_svg_renderer(icon_key, "#5d5d68"),
+            "hover": _nav_svg_renderer(icon_key, "#1a1a1f"),
+            "disabled": _nav_svg_renderer(icon_key, "#cbd5e1"),
+        }
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        enabled = self.isEnabled()
+        hovered = enabled and self.underMouse()
+        if hovered:
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(0, 0, 0, 14))
+            painter.drawRoundedRect(QRectF(self.rect()), 6, 6)
+        state = "disabled" if not enabled else ("hover" if hovered else "normal")
+        size = self._icon_size
+        target = QRectF((self.width() - size) / 2, (self.height() - size) / 2, size, size)
+        self._renderers[state].render(painter, target)
+        painter.end()
+
+
 def _segmented(options, parent=None, small=True, embedded=False):
     container = QWidget(parent)
     container.setStyleSheet(
@@ -45,7 +92,7 @@ def _segmented(options, parent=None, small=True, embedded=False):
         if embedded else "QWidget { background: #f1f3f6; border-radius: 8px; }"
     )
     layout = QHBoxLayout(container)
-    layout.setContentsMargins(2, 2, 2, 2)
+    layout.setContentsMargins(0, 0, 0, 0)
     layout.setSpacing(2)
     buttons = {}
     group = QButtonGroup(container)
@@ -133,12 +180,13 @@ def _style_capsule(widget: QWidget, object_name: str):
 
 
 def _finish_capsule(layout, widget):
-    layout.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
+    layout.setSizeConstraint(QLayout.SizeConstraint.SetDefaultConstraint)
     widget.adjustSize()
     widget.setFixedHeight(36)
     widget.setToolTip("")
     for child in widget.findChildren(QWidget):
-        child.setToolTip("")
+        if not isinstance(child, _VectorIconButton):
+            child.setToolTip("")
 
 
 class OutpaintNavCapsule(QWidget):
@@ -146,7 +194,7 @@ class OutpaintNavCapsule(QWidget):
         super().__init__(parent)
         _style_capsule(self, "outpaintNavCapsule")
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(5, 3, 5, 3)
+        layout.setContentsMargins(5, 2, 5, 2)
         layout.setSpacing(4)
 
         self.view_seg, self.view_buttons = _segmented([("edit", "▤ 编辑"), ("compare", "⇄ 对比")], self, small=False, embedded=True)
@@ -159,8 +207,8 @@ class OutpaintNavCapsule(QWidget):
         divider.setFrameShape(QFrame.VLine)
         divider.setStyleSheet("color: rgba(15,23,42,.12);")
         layout.addWidget(divider)
-        self.reset_btn = _icon_button("↺", "重置布局", self, 26, 26)
-        self.download_btn = _icon_button("⬇", "下载结果", self, 26, 26)
+        self.reset_btn = _VectorIconButton("undo", "重置布局", self, 26, 26)
+        self.download_btn = _VectorIconButton("download", "下载结果", self, 26, 26)
         layout.addWidget(self.reset_btn)
         layout.addWidget(self.download_btn)
 
@@ -192,7 +240,7 @@ class OutpaintResolutionCapsule(QWidget):
         super().__init__(parent)
         _style_capsule(self, "outpaintResolutionCapsule")
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(14, 3, 14, 3)
+        layout.setContentsMargins(14, 2, 14, 2)
         self.label = QLabel("分辨率: - x -", self)
         self.label.setAlignment(Qt.AlignCenter)
         setFont(self.label, 12, QFont.Medium)
@@ -217,7 +265,7 @@ class OutpaintZoomCapsule(QWidget):
         _style_capsule(self, "outpaintZoomCapsule")
         self.setStyleSheet(self.styleSheet() + "\nQLineEdit { border: none; background: transparent; font-size: 11.5px; }")
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(5, 3, 5, 3)
+        layout.setContentsMargins(5, 2, 5, 2)
         layout.setSpacing(1)
         self.zoom_out = _icon_button("−", "缩小", self, 24, 24)
         self.zoom_input = QLineEdit("100", self)
@@ -851,6 +899,7 @@ class OutpaintStage(QWidget):
         self.resolution_capsule.move((self.width() - self.resolution_capsule.width()) // 2, y)
         self.zoom_capsule.move(self.width() - self.zoom_capsule.width() - 14, y)
         for capsule in (self.nav_capsule, self.resolution_capsule, self.zoom_capsule):
+            capsule.setFixedHeight(36)
             capsule.raise_()
         if self.generating.isVisible():
             self.generating.raise_()
