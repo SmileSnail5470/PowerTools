@@ -1,7 +1,6 @@
 import os
-from PySide6.QtCore import QByteArray, QPoint, QPointF, QRectF, Qt, QTimer
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QButtonGroup, QFileDialog, QFrame, QGraphicsBlurEffect,
     QGraphicsDropShadowEffect, QGraphicsPixmapItem, QGraphicsScene,
@@ -10,6 +9,7 @@ from PySide6.QtWidgets import (
 )
 from app.ui.library.qfluentwidgets import setFont
 from app.ui.widgets.outpaint_state import GENERATE_STEPS, PAD, clamp, outpaint_state
+from app.ui.widgets.svg_icon import SvgIconButton
 
 
 _ACCENT = "#0f6cbd"
@@ -37,52 +37,6 @@ def _icon_button(text: str, tooltip: str, parent=None, width: int = 30, height: 
         QPushButton:disabled { opacity: 0.35; }
     """)
     return button
-
-
-# 纯矢量图标
-_NAV_ICON_PATHS = {
-    "undo": '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
-    "download": '<path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M5 19h14"/>',
-}
-
-
-def _nav_svg_renderer(icon_key: str, color: str) -> QSvgRenderer:
-    svg = (
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
-        'stroke="%s" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">%s</svg>'
-        % (color, _NAV_ICON_PATHS[icon_key])
-    )
-    return QSvgRenderer(QByteArray(svg.encode("utf-8")))
-
-
-class _VectorIconButton(QPushButton):
-    def __init__(self, icon_key: str, tooltip: str, parent=None, width=26, height=26, icon_size=15):
-        super().__init__(parent)
-        self.setToolTip(tooltip)
-        self.setFixedSize(width, height)
-        self.setCursor(Qt.PointingHandCursor)
-        self.setAttribute(Qt.WA_Hover, True)
-        self._icon_size = icon_size
-        self._renderers = {
-            "normal": _nav_svg_renderer(icon_key, "#5d5d68"),
-            "hover": _nav_svg_renderer(icon_key, "#1a1a1f"),
-            "disabled": _nav_svg_renderer(icon_key, "#cbd5e1"),
-        }
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        enabled = self.isEnabled()
-        hovered = enabled and self.underMouse()
-        if hovered:
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(QColor(0, 0, 0, 14))
-            painter.drawRoundedRect(QRectF(self.rect()), 6, 6)
-        state = "disabled" if not enabled else ("hover" if hovered else "normal")
-        size = self._icon_size
-        target = QRectF((self.width() - size) / 2, (self.height() - size) / 2, size, size)
-        self._renderers[state].render(painter, target)
-        painter.end()
 
 
 def _segmented(options, parent=None, small=True, embedded=False):
@@ -185,7 +139,7 @@ def _finish_capsule(layout, widget):
     widget.setFixedHeight(36)
     widget.setToolTip("")
     for child in widget.findChildren(QWidget):
-        if not isinstance(child, _VectorIconButton):
+        if not isinstance(child, SvgIconButton):
             child.setToolTip("")
 
 
@@ -207,8 +161,8 @@ class OutpaintNavCapsule(QWidget):
         divider.setFrameShape(QFrame.VLine)
         divider.setStyleSheet("color: rgba(15,23,42,.12);")
         layout.addWidget(divider)
-        self.reset_btn = _VectorIconButton("undo", "重置布局", self, 26, 26)
-        self.download_btn = _VectorIconButton("download", "下载结果", self, 26, 26)
+        self.reset_btn = SvgIconButton("undo", "重置布局", self, 26, 26)
+        self.download_btn = SvgIconButton("download", "下载结果", self, 26, 26)
         layout.addWidget(self.reset_btn)
         layout.addWidget(self.download_btn)
 

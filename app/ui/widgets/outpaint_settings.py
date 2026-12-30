@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
 )
 from app.ui.library.qfluentwidgets import FlowLayout, setFont
 from app.ui.widgets.outpaint_state import DIR_LABEL, DIRS, PRESETS, clamp, outpaint_state
+from app.ui.widgets.svg_icon import SvgIcon
 from app.ui.widgets.toggle_switch_widget import ToggleSwitch
 
 
@@ -215,7 +216,7 @@ class OutpaintSettingsPanel(QWidget):
 
         self.sliders = {}
         self.slider_values = {}
-        arrow_map = {"t": "↑", "b": "↓", "l": "←", "r": "→"}
+        direction_icons = {"t": "arrow_up", "b": "arrow_down", "l": "arrow_left", "r": "arrow_right"}
         for direction in DIRS:
             row = QHBoxLayout()
             row.setContentsMargins(0, 0, 0, 0)
@@ -225,12 +226,8 @@ class OutpaintSettingsPanel(QWidget):
             label_layout = QHBoxLayout(label_widget)
             label_layout.setContentsMargins(0, 0, 0, 0)
             label_layout.setSpacing(2)
-            arrow_label = QLabel(arrow_map[direction], label_widget)
-            arrow_label.setFixedWidth(14)
-            arrow_label.setAlignment(Qt.AlignCenter)
-            setFont(arrow_label, 11)
-            arrow_label.setStyleSheet("color: %s; background: transparent;" % _TEXT_2)
-            label_layout.addWidget(arrow_label)
+            arrow_icon = SvgIcon(direction_icons[direction], _TEXT_2, 12, 2.0, label_widget)
+            label_layout.addWidget(arrow_icon)
             label = QLabel(DIR_LABEL[direction], label_widget)
             label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
             setFont(label, 11)
