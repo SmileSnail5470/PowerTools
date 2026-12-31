@@ -28,6 +28,7 @@ from app.ui.common.task_params import bind_widget_to_param, LayeredTaskParams
 from app.ui.common.task_status import TaskStatusModel
 from app.ui.common.utils import get_file_type, global_backend_info_cache
 from app.ui.common.config import cfg
+from app.ui.common.model_cards import build_model_cards
 
 from app.workers.image_restoration_work import ImageRestorationWork, ImageRestorationUIParams
 
@@ -235,13 +236,9 @@ class ModelSelectCard(HeaderCardWidget):
         image_layout.setHorizontalSpacing(8)
         image_layout.setVerticalSpacing(8)
 
-        restoration_card = StyleCard("#f093fb", self.tr("智能修复"), self.tr("多种退化场景，速度较慢"), vertical_layout=True)
-        restoration_card.set_name("image_restoration")
-        image_layout.addWidget(restoration_card)
-
-        super_resolution_card = StyleCard("#84fab0", self.tr("图像高清"), self.tr("高分辨率，速度较慢"), vertical_layout=True)
-        super_resolution_card.set_name("image_sr")
-        image_layout.addWidget(super_resolution_card)
+        self.image_cards: list[StyleCard] = build_model_cards("image_restoration", parent=self, translator=self.tr, media="image")
+        for card in self.image_cards:
+            image_layout.addWidget(card)
 
         image_model_card = QFrame()
         image_model_card.setObjectName("imageModelCard")
@@ -259,7 +256,6 @@ class ModelSelectCard(HeaderCardWidget):
         image_outer_layout.addWidget(image_model_card)
 
         self.stacked_widget.addWidget(image_container)
-        self.image_cards: list[StyleCard] = [restoration_card, super_resolution_card]
 
         # 视频模型（占位，待算法接入）
         video_container = QWidget(self)

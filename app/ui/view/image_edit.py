@@ -30,6 +30,7 @@ from app.ui.common.task_params import bind_widget_to_param, LayeredTaskParams
 from app.ui.common.task_status import TaskStatusModel
 from app.ui.common.utils import get_file_type, global_backend_info_cache
 from app.ui.common.config import cfg
+from app.ui.common.model_cards import build_model_cards
 from app.workers.image_edit_work import ImageEditWork, ImageEditUIParams, resolve_outpaint_lora
 from app.workers.work_base import _resolve_hardware_variant
 from app.license.globals import feature_gate
@@ -966,13 +967,9 @@ class ModelSelectCard(HeaderCardWidget):
         image_layout.setHorizontalSpacing(8)
         image_layout.setVerticalSpacing(8)
 
-        precision_edit_card = StyleCard("#f093fb", self.tr("精细编辑"), self.tr("精准修改，细节出色"), vertical_layout=True)
-        precision_edit_card.set_name("precision_edit")
-        image_layout.addWidget(precision_edit_card)
-
-        general_edit_card = StyleCard("#667eea", self.tr("通用编辑"), self.tr("智能理解，一般创作"), vertical_layout=True)
-        general_edit_card.set_name("general_edit")
-        image_layout.addWidget(general_edit_card)
+        self.image_cards = build_model_cards("image_edit", parent=self, translator=self.tr, media="image")
+        for card in self.image_cards:
+            image_layout.addWidget(card)
 
         image_model_card = QFrame()
         image_model_card.setObjectName("imageModelCard")
@@ -990,7 +987,6 @@ class ModelSelectCard(HeaderCardWidget):
         image_outer_layout.addWidget(image_model_card)
         self.stacked_widget.addWidget(image_container)
 
-        self.image_cards = [precision_edit_card, general_edit_card]
         self.all_cards.extend(self.image_cards)
 
         # 视频模型（占位）

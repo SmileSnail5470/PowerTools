@@ -31,6 +31,8 @@ from app.ui.common.event_bus import global_event_bus
 from app.ui.common.task_status import TaskStatusModel
 from app.ui.common.utils import get_file_type, global_backend_info_cache
 from app.ui.common.config import cfg
+from app.ui.common.model_cards import build_model_card
+from app.ui.common.model_profiles import profiles_for
 
 from app.controllers.task_manager import global_task_manager
 from app.workers.watermark_add_work import WatermarkAddWork, WatermarkAddUIParams
@@ -289,16 +291,11 @@ class BlindWatermarkModelCard(HeaderCardWidget):
         model_flow.setHorizontalSpacing(8)
         model_flow.setVerticalSpacing(8)
 
-        self.cards: list[(StyleCard, str)] = []
-        stable_card = StyleCard("#fa709a", self.tr("稳定可靠"), self.tr("添加后建议提取验证"), vertical_layout=True)
-        stable_card.set_name("videoseal")
-        self.cards.append((stable_card, "videoseal"))
-        model_flow.addWidget(stable_card)
-
-        high_quality_card = StyleCard("#84fab0", self.tr("追求质量"), self.tr("添加后建议提取验证"), vertical_layout=True)
-        high_quality_card.set_name("pixelseal")
-        self.cards.append((high_quality_card, "pixelseal"))
-        model_flow.addWidget(high_quality_card)
+        self.cards: list[tuple[StyleCard, str]] = []
+        for profile in profiles_for("watermark_add"):
+            card = build_model_card("watermark_add", profile, parent=self, translator=self.tr)
+            self.cards.append((card, profile.model_name))
+            model_flow.addWidget(card)
 
         model_card = QFrame()
         model_card.setObjectName("modelCard")

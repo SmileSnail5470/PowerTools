@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from enum import Enum
+from app.ui.common.model_profiles import MODEL_PROFILES
 
 
 class ModelExecutionMode(str, Enum):
@@ -19,15 +20,8 @@ class ModelCapabilities:
 
 
 MODEL_CAPABILITIES = {
-    "precision_edit": ModelCapabilities(True, True),
-    "general_edit": ModelCapabilities(True, True),
-    "object_removal": ModelCapabilities(True, False),
-    "patchwiper": ModelCapabilities(True, False),
-    "coordfill": ModelCapabilities(True, False),
-    "lama": ModelCapabilities(True, False),
-    "emdf": ModelCapabilities(True, False),
-    "grig": ModelCapabilities(True, False),
-    "image_restoration": ModelCapabilities(False, True),
+    name: ModelCapabilities(profile.supports_detection_repair, profile.supports_end_to_end)
+    for name, profile in MODEL_PROFILES.items()
 }
 
 

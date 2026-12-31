@@ -29,6 +29,7 @@ from app.ui.common.task_params import bind_widget_to_param, LayeredTaskParams
 from app.ui.common.task_status import TaskStatusModel
 from app.ui.common.utils import get_file_type, global_backend_info_cache
 from app.ui.common.config import cfg
+from app.ui.common.model_cards import build_model_cards
 
 from app.controllers.task_manager import global_task_manager
 from app.workers.blind_watermark_remove_work import BlindWatermarkRemoveWork, BlindWatermarkRemoveUIParams
@@ -392,9 +393,9 @@ class ModelSelectCard(HeaderCardWidget):
         image_layout.setHorizontalSpacing(8)
         image_layout.setVerticalSpacing(8)
 
-        reverse_edit_card = StyleCard("#8b5cf6", self.tr("智能消除"), self.tr("智能去除暗印"), vertical_layout=True)
-        reverse_edit_card.set_name("reverse_edit")
-        image_layout.addWidget(reverse_edit_card)
+        self.image_cards = build_model_cards("blind_watermark_remove", parent=self, translator=self.tr, media="image")
+        for card in self.image_cards:
+            image_layout.addWidget(card)
 
         image_model_card = QFrame()
         image_model_card.setObjectName("imageModelCard")
@@ -412,7 +413,6 @@ class ModelSelectCard(HeaderCardWidget):
         image_outer_layout.addWidget(image_model_card)
         self.stacked_widget.addWidget(image_container)
 
-        self.image_cards = [reverse_edit_card]
         self.all_cards.extend(self.image_cards)
 
         # 视频模型列表
@@ -427,9 +427,9 @@ class ModelSelectCard(HeaderCardWidget):
         video_layout.setHorizontalSpacing(8)
         video_layout.setVerticalSpacing(8)
 
-        keyframe_remove_card = StyleCard("#fbc2eb", self.tr("关键帧去除"), self.tr("关键帧处理，补帧恢复"), vertical_layout=True)
-        keyframe_remove_card.set_name("video_engine")
-        video_layout.addWidget(keyframe_remove_card)
+        self.video_cards = build_model_cards("blind_watermark_remove", parent=self, translator=self.tr, media="video")
+        for card in self.video_cards:
+            video_layout.addWidget(card)
         video_model_card = QFrame()
         video_model_card.setObjectName("videoModelCard")
         video_model_card.setStyleSheet("""
@@ -446,7 +446,6 @@ class ModelSelectCard(HeaderCardWidget):
         video_outer_layout.addWidget(video_model_card)
         self.stacked_widget.addWidget(video_container)
 
-        self.video_cards = [keyframe_remove_card]
         self.all_cards.extend(self.video_cards)
 
         for card in self.all_cards:

@@ -39,6 +39,8 @@ from app.utils.image_io import open_video_capture
 from app.license.globals import feature_gate
 from app.ui.common.model_capabilities import ModelExecutionMode, effective_execution_mode, get_model_capabilities
 from app.algorithms.visible_watermark_removal.params_config import DEFAULT_MASK_DILATE, get_default_mask_dilate
+from app.ui.common.model_cards import build_model_card
+from app.ui.common.model_profiles import iter_placements
 
 
 watermark_remove_params = LayeredTaskParams(params=WatermarkRemoveUIParams())
@@ -314,49 +316,18 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         image_layout.setHorizontalSpacing(8)
         image_layout.setVerticalSpacing(8)
 
-        precision_edit_card = StyleCard("#f97316", self.tr("精准修复"), self.tr("高质量，精细修复"), vertical_layout=True, badge=self.tr("效果推荐"))
-        precision_edit_card.set_name("precision_edit")
-        image_layout.addWidget(precision_edit_card)
-        
-        general_edit_card = StyleCard("#667eea", self.tr("智能重绘"), self.tr("通用修复，复杂场景适用"), vertical_layout=True, badge=self.tr("效果推荐"))
-        general_edit_card.set_name("general_edit")
-        image_layout.addWidget(general_edit_card)
-
-        object_removal_card = StyleCard("#e3fb93", self.tr("智能消除"), self.tr("精准消除，速度快"), vertical_layout=True, badge=self.tr("小于 8G 显存推荐"))
-        object_removal_card.set_name("object_removal")
-        image_layout.addWidget(object_removal_card)
-
-        coordfill_card = StyleCard("#fbc2eb", self.tr("快速填充"), self.tr("简单背景，极速处理"), vertical_layout=True)
-        coordfill_card.set_name("coordfill")
-        image_layout.addWidget(coordfill_card)
-        
-        patchwiper_card = StyleCard("#4facfe", self.tr("细节增强"), self.tr("细节重建，不适合字幕"), vertical_layout=True)
-        patchwiper_card.set_name("patchwiper")
-        image_layout.addWidget(patchwiper_card)
-
-        lama_card = StyleCard("#84fab0", self.tr("自然保守"), self.tr("自然衔接，保留不足"), vertical_layout=True)
-        lama_card.set_name("lama")
-        image_layout.addWidget(lama_card)
-
-        emdf_card = StyleCard("#f093fb", self.tr("自适应修补"), self.tr("稳定修补，细节易失"), vertical_layout=True)
-        emdf_card.set_name("emdf")
-        image_layout.addWidget(emdf_card)
-
-        grig_card = StyleCard("#a18cd1", self.tr("平衡修复"), self.tr("结构稳定，处理快"), vertical_layout=True)
-        grig_card.set_name("grig")
-        image_layout.addWidget(grig_card)
-
-        self.image_cards = [
-            precision_edit_card,
-            general_edit_card, 
-            object_removal_card,
-            coordfill_card,
-            patchwiper_card,
-            lama_card,  
-            emdf_card, 
-            grig_card
-        ]
-        self.image_model_visible_count = 4
+        self.image_cards: list[StyleCard] = []
+        self.image_primary_cards: list[StyleCard] = []
+        self.image_extra_cards: list[StyleCard] = []
+        for profile, placement in iter_placements("watermark_remove", media="image", tab="image"):
+            card = build_model_card("watermark_remove", profile, placement=placement, parent=self, translator=self.tr)
+            image_layout.addWidget(card)
+            self.image_cards.append(card)
+            if placement.primary:
+                self.image_primary_cards.append(card)
+            else:
+                self.image_extra_cards.append(card)
+        self.image_model_visible_count = len(self.image_primary_cards)
         self.image_models_expanded = False
 
         self.image_more_button = QPushButton(self.tr("展开更多模型 ▾"), self.image_container)
@@ -419,9 +390,11 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         document_flow.setHorizontalSpacing(8)
         document_flow.setVerticalSpacing(8)
 
-        image_restoration_card = StyleCard("#f093fb", self.tr("智能修补"), self.tr("文档截图，精细修复"), vertical_layout=True)
-        image_restoration_card.set_name("image_restoration")
-        document_flow.addWidget(image_restoration_card)
+        self.document_cards: list[StyleCard] = []
+        for profile, placement in iter_placements("watermark_remove", media="image", tab="document"):
+            card = build_model_card("watermark_remove", profile, placement=placement, parent=self, translator=self.tr)
+            document_flow.addWidget(card)
+            self.document_cards.append(card)
 
         document_model_card = QFrame()
         document_model_card.setObjectName("docModelCard")
@@ -443,7 +416,6 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
 
         self.stacked_widget.addWidget(document_container)
 
-        self.document_cards = [image_restoration_card]
         self.all_cards.extend(self.document_cards)
 
         video_container = QWidget()
@@ -457,17 +429,11 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         video_flow.setHorizontalSpacing(8)
         video_flow.setVerticalSpacing(8)
 
-        video_stable_card = StyleCard("#edf108", self.tr("稳固擦除"), self.tr("兼顾擦除速度与质量"), vertical_layout=True, badge=self.tr("速度快、效果好"))
-        video_stable_card.set_name("stable_video_remove")
-        video_flow.addWidget(video_stable_card)
-        
-        video_engine_card = StyleCard("#2980b9", self.tr("关键帧擦除"), self.tr("智能传播，速度适中"), vertical_layout=True, badge=self.tr("小于 8G 显存推荐"))
-        video_engine_card.set_name("video_engine")
-        video_flow.addWidget(video_engine_card)
-
-        video_seq_card = StyleCard("#9b59b6", self.tr("时序擦除"), self.tr("跨帧追踪，减少闪烁"), vertical_layout=True)
-        video_seq_card.set_name("ppt")
-        video_flow.addWidget(video_seq_card)
+        self.video_cards: list[StyleCard] = []
+        for profile, placement in iter_placements("watermark_remove", media="video", tab="video"):
+            card = build_model_card("watermark_remove", profile, placement=placement, parent=self, translator=self.tr)
+            video_flow.addWidget(card)
+            self.video_cards.append(card)
 
         video_model_card = QFrame()
         video_model_card.setObjectName("videoModelCard")
@@ -492,7 +458,6 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
 
         self.stacked_widget.addWidget(video_container)
         
-        self.video_cards = [video_stable_card, video_engine_card, video_seq_card]
         self.all_cards.extend(self.video_cards)
 
         self.tab_image.toggled.connect(lambda checked: self.on_tab_changed(0, checked))
@@ -1210,7 +1175,7 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         return container
 
     def _set_extra_image_models_visible(self, visible: bool):
-        for card in self.image_cards[self.image_model_visible_count:]:
+        for card in self.image_extra_cards:
             card.setVisible(visible)
 
     def set_skip_detection_mode(self, checked: bool):
@@ -1241,16 +1206,14 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
             self.image_skipped_notice.hide()
             for card in self.image_cards:
                 card.setVisible(
-                    card in self.image_cards[:self.image_model_visible_count]
+                    card in self.image_primary_cards
                     and get_model_capabilities(card.get_name()).supports_detection_repair
                 )
             self.image_more_button.show()
             self._set_extra_image_models_visible(False)
             self.image_mask_dilation_widget.setVisible(True)
             selected_card = next((card for card in self.image_cards if card.is_selected), None)
-            selected_card = selected_card or next(
-                (card for card in self.image_cards[:self.image_model_visible_count] if card.is_interactive()), None
-            )
+            selected_card = selected_card or next((card for card in self.image_primary_cards if card.is_interactive()), None)
             if selected_card:
                 for card in self.image_cards:
                     card.set_selected(card is selected_card)

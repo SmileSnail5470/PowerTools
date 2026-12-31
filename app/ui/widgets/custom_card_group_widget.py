@@ -146,7 +146,7 @@ class StyleCard(QFrame):
     MODEL_FREE = "free"
     MODEL_PRO = "pro"
 
-    def __init__(self, icon_color, title, subtitle, parent=None, vertical_layout=False, badge=None):
+    def __init__(self, icon_color, title, subtitle, parent=None, vertical_layout=False, badge=None, icon=None):
         super().__init__(parent)
         self.effect = QGraphicsOpacityEffect(self)
         self.setStyleSheet("""
@@ -167,7 +167,7 @@ class StyleCard(QFrame):
         
         self.icon_label = QLabel(self)
         self.icon_label.setFixedSize(36 if vertical_layout else 40, 36 if vertical_layout else 40)
-        icon = self.ICON_MAP.get(icon_color, "🧩")
+        icon = icon or self.ICON_MAP.get(icon_color, "🧩")
         self.icon_label.setText(icon)
             
         self.icon_label.setAlignment(Qt.AlignCenter)
