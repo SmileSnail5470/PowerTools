@@ -253,7 +253,7 @@ class WatermarkInpaint():
 
     def _process_image_with_object_removal(self, image_path):
         object_remove_inpaint = create_object_remove_inference(
-            "image",
+            "image/version_1",
             model_dir=self.object_remove_onnx_dir,
             dilate_num=self.dilate_num,
         )
