@@ -78,11 +78,29 @@ class DetectionConfig:
             "det_box_type": self.ocr_det_box_type,
         }
 
+DEFAULT_MASK_DILATE = 2
+MASK_DILATE_DEFAULTS: dict[str, int] = {
+    "lama": 4,
+    "emdf": 4,
+    "grig": 6,
+    "coordfill": 8,
+    "patchwiper": 2,
+    "object_removal": 2,
+    "general_edit": 2,
+    "video_engine": 2,
+    "ppt": 2,
+}
+
+
+def get_default_mask_dilate(model_name: str | None) -> int:
+    return MASK_DILATE_DEFAULTS.get(model_name or "", DEFAULT_MASK_DILATE)
+
+
 @dataclass(slots=True)
 class MaskConfig:
     mask_path: str = ""
     refine_type: str = "patchwiper"
-    dilate_num: int = 2
+    dilate_num: int = DEFAULT_MASK_DILATE
 
 
 @dataclass(slots=True)

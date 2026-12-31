@@ -38,6 +38,7 @@ from app.utils.image_io import open_video_capture
 
 from app.license.globals import feature_gate
 from app.ui.common.model_capabilities import ModelExecutionMode, effective_execution_mode, get_model_capabilities
+from app.algorithms.visible_watermark_removal.params_config import DEFAULT_MASK_DILATE, get_default_mask_dilate
 
 
 watermark_remove_params = LayeredTaskParams(params=WatermarkRemoveUIParams())
@@ -504,7 +505,9 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         bind_widget_to_param(self, "model_name", watermark_remove_params, "model.model_name", transform=None)
         self.model_name.connect(self._update_video_params_visibility)
         self.model_name.connect(self._update_high_res_params_visibility)
+        self.model_name.connect(self._update_mask_dilate_default)
         self.select_first_interactive()
+        self._update_mask_dilate_default(watermark_remove_params.get_param("model.model_name"))
         self.set_skip_detection_mode(False)
         global_event_bus.watermarkRemove_InputFileUpdate.connect(lambda file_path: self.update_default_models(file_path=file_path))
         global_event_bus.License_update.connect(self.select_first_interactive)
@@ -586,7 +589,7 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         hint_label = QLabel(self.tr("让遮罩稍外扩，盖住水印边缘"))
         setFont(hint_label, 10)
         hint_label.setStyleSheet("color: #888888; background: transparent;")
-        value_label = QLabel("2")
+        value_label = QLabel(str(DEFAULT_MASK_DILATE))
         value_label.setFixedWidth(20)
         value_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         setFont(value_label, 13, QFont.DemiBold)
@@ -598,7 +601,7 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         slider = _NoWheelSlider(Qt.Orientation.Horizontal)
         slider.setMinimum(0)
         slider.setMaximum(8)
-        slider.setValue(2)
+        slider.setValue(DEFAULT_MASK_DILATE)
         slider.setTickInterval(1)
         slider.setSingleStep(1)
         slider.setStyleSheet("""
@@ -623,7 +626,9 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         slider.setFixedHeight(22)
         slider.valueChanged.connect(lambda v: value_label.setText(str(v)))
         bind_widget_to_param(slider, "valueChanged", watermark_remove_params, "model.mask_dilate", transform=None)
-        slider.valueChanged.emit(2)
+        setattr(self, f"{mask_owner}_mask_dilate_slider", slider)
+        setattr(self, f"{mask_owner}_mask_dilate_value_label", value_label)
+        slider.valueChanged.emit(slider.value())
         mask_layout.addLayout(row)
         mask_layout.addWidget(slider)
         layout.addWidget(mask_group)
@@ -764,6 +769,19 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         self.image_high_res_params_widget.setVisible(model_name in ["object_removal"])
         if self.stacked_widget.currentIndex() == 0:
             self._animate_to_content_height()
+
+    def _update_mask_dilate_default(self, model_name: str) -> None:
+        default = get_default_mask_dilate(model_name)
+        for owner in ("image", "video"):
+            slider = getattr(self, f"{owner}_mask_dilate_slider", None)
+            value_label = getattr(self, f"{owner}_mask_dilate_value_label", None)
+            if slider is not None:
+                slider.blockSignals(True)
+                slider.setValue(default)
+                slider.blockSignals(False)
+            if value_label is not None:
+                value_label.setText(str(default))
+        watermark_remove_params.set_param("model.mask_dilate", default)
 
     def _build_video_speed_params(self) -> QWidget:
         container = QFrame()

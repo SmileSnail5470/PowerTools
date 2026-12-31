@@ -22,6 +22,7 @@ from app.algorithms.visible_watermark_removal.params_config import (
     VideoMaskConfig,
     VideoModelConfig,
     VideoWatermarkRemoveConfig,
+    get_default_mask_dilate,
 )
 from dataclasses import dataclass, field, asdict
 from app.ui.common.model_capabilities import effective_execution_mode, ModelExecutionMode
@@ -74,7 +75,7 @@ class _DetectParams:
 @dataclass
 class _ModelParams:
     model_name: str = ""
-    mask_dilate: int = 2
+    mask_dilate: int | None = None
     infer_step: int | None = None
     low_memory: bool = True
     paste_back: bool = True
@@ -141,6 +142,11 @@ class WatermarkRemoveWork(BaseWorker):
     @log_exception(logger=logging.getLogger('WatermarkRemove'), reraise=True, log_args=True, log_result=True)
     def run_algorithm(self, progress_cb, cancel_requested, *args, **kwargs):
         p: WatermarkRemoveUIParams = args[0].params
+        mask_dilate = (
+            int(p.model.mask_dilate)
+            if p.model.mask_dilate is not None
+            else get_default_mask_dilate(p.model.model_name)
+        )
         input_path = p.io.input_path
         output_path = p.io.output_path
         output_format = p.io.output_format
@@ -207,7 +213,7 @@ class WatermarkRemoveWork(BaseWorker):
                     mask=MaskConfig(
                         mask_path=detect.manual_watermark_mask_path,
                         refine_type=p.model.model_name,
-                        dilate_num=int(p.model.mask_dilate),
+                        dilate_num=mask_dilate,
                     ),
                     enable_high_res_title=p.model.enable_high_res_title,
                     runtime=runtime_cfg,
@@ -248,7 +254,7 @@ class WatermarkRemoveWork(BaseWorker):
                     mask=VideoMaskConfig(
                         mask_path=detect.manual_watermark_mask_path,
                         refine_type=p.model.model_name,
-                        dilate_num=int(p.model.mask_dilate),
+                        dilate_num=mask_dilate,
                         use_cache_mask=(detect.video_watermark_format == "static_watermark"),
                         video_watermark_ai_detect_strategy=detect.video_watermark_ai_detect_strategy,
                         video_watermark_ai_detect_anchor_frame=detect.video_watermark_ai_detect_anchor_frame,
@@ -327,7 +333,7 @@ class WatermarkRemoveWork(BaseWorker):
                 mask=VideoMaskConfig(
                     mask_path=detect.manual_watermark_mask_path,
                     refine_type="object_removal",
-                    dilate_num=int(p.model.mask_dilate),
+                    dilate_num=mask_dilate,
                     use_cache_mask=(detect.video_watermark_format == "static_watermark"),
                     video_watermark_ai_detect_strategy=detect.video_watermark_ai_detect_strategy,
                     video_watermark_ai_detect_anchor_frame=detect.video_watermark_ai_detect_anchor_frame,

@@ -12,6 +12,7 @@ from app.workers.image_restoration_work import ImageRestorationUIParams
 from app.workers.image_edit_work import ImageEditUIParams
 from app.workers.blind_watermark_remove_work import BlindWatermarkRemoveUIParams
 from app.ui.common.model_capabilities import effective_execution_mode, ModelExecutionMode
+from app.algorithms.visible_watermark_removal.params_config import get_default_mask_dilate
 
 
 class TaskInfoMessageBox(MessageBoxBase):
@@ -134,6 +135,11 @@ class TaskInfoMessageBox(MessageBoxBase):
                     if p.detect.watermark_ai_detect_pos_boxes:
                         params.append((self.tr("正检测框 (去除)"), p.detect.watermark_ai_detect_pos_boxes))
                 params.append((self.tr("大图精细模式"), str(p.detect.enable_high_res_title_detect)))
+        mask_dilate = (
+            p.model.mask_dilate
+            if p.model.mask_dilate is not None
+            else get_default_mask_dilate(p.model.model_name)
+        )
         params.append((self.tr("模型"), value_map.get(p.model.model_name, p.model.model_name)))
         if p.model.model_name == "image_restoration":
             params.append((self.tr("水印类型"), p.model.restoration_watermark_type))
@@ -142,13 +148,13 @@ class TaskInfoMessageBox(MessageBoxBase):
         elif p.model.model_name in ["general_edit", "object_removal"]:
             params.append((self.tr("高质量修复"), str(p.model.enable_high_res_title)))
             if execution_mode == ModelExecutionMode.DETECT_AND_REPAIR:
-                params.append((self.tr("Mask 扩张系数"), str(p.model.mask_dilate)))
+                params.append((self.tr("Mask 扩张系数"), str(mask_dilate)))
         elif p.model.model_name in ["stable_video_remove"]:
             params.append((self.tr("非水印区域保留原画质"), str(p.model.paste_back)))
             params.append((self.tr("低内存模式"),   str(p.model.low_memory)))
             params.append((self.tr("水印移除速度"),   "快速" if p.model.infer_step == 2 else "标准" if p.model.infer_step == 4 else "高质量"))
         else:
-            params.append((self.tr("Mask 扩张系数"),   str(p.model.mask_dilate)))
+            params.append((self.tr("Mask 扩张系数"),   str(mask_dilate)))
 
         layout.addWidget(self._section_params(self.tr("⚙️ 去除参数"), params))
         layout.addWidget(self._section_output(p.io.output_path, p.io.output_format))
