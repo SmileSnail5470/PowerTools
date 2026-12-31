@@ -359,7 +359,7 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
                 order=90,
                 primary=True,
                 show_card=True,
-                model_dirs=("image_restoration/general_restoration"),
+                model_dirs=("image_restoration/general_restoration",),
             ),
             _create_model_placement_instance(
                 capability="image_restoration",
