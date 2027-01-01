@@ -1,6 +1,5 @@
 from collections.abc import Callable
 from dataclasses import dataclass, field
-import os
 from typing import Any, Literal
 
 
@@ -84,7 +83,7 @@ MASK_DILATE_DEFAULTS: dict[str, int] = {
     "emdf": 4,
     "grig": 6,
     "coordfill": 8,
-    "patchwiper": 2,
+    "patchwiper": 4,
     "object_removal": 2,
     "general_edit": 2,
     "video_engine": 2,

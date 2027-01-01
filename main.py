@@ -21,6 +21,7 @@ from PySide6.QtCore import Qt, QTranslator
 from app.ui.common.config import cfg
 from app.window import MainWindow
 from app.ui.library.qfluentwidgets import FluentTranslator
+from app.ui.widgets.fluent_tooltip import install_fluent_tooltips
 
 from app.configs.config import UpdateFontFamilies
 from app.utils.logger import init_logging
@@ -52,6 +53,7 @@ def main():
     # create application
     app = QApplication(sys.argv)
     app.setAttribute(Qt.AA_DontCreateNativeWidgetSiblings)          # 禁止 Qt 在某些情况下自动创建原生控件的兄弟窗口
+    install_fluent_tooltips(app)
     
     def on_log_level_changed(value):
         log_manager.update_level(value)

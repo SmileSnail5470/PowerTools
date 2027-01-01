@@ -245,6 +245,7 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         main_layout.addWidget(tab_widget)
 
         self.skip_detection_mode = False
+        self._mask_dilate_recommended: dict[str, int] = {}
         self.skip_detection_card = QFrame()
         self.skip_detection_card.setObjectName("skipDetectionCard")
         self.skip_detection_card.setStyleSheet("""
@@ -589,13 +590,22 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
             }
         """)
         slider.setFixedHeight(22)
+        guide_label = QLabel()
+        guide_label.setWordWrap(True)
+        setFont(guide_label, 10, QFont.DemiBold)
+        guide_label.setStyleSheet("color: #5dade2; background: transparent;")
+        self._mask_dilate_recommended[mask_owner] = DEFAULT_MASK_DILATE
+
         slider.valueChanged.connect(lambda v: value_label.setText(str(v)))
+        slider.valueChanged.connect(lambda v, owner=mask_owner: self._update_mask_dilate_guide(owner, v))
         bind_widget_to_param(slider, "valueChanged", watermark_remove_params, "model.mask_dilate", transform=None)
         setattr(self, f"{mask_owner}_mask_dilate_slider", slider)
         setattr(self, f"{mask_owner}_mask_dilate_value_label", value_label)
+        setattr(self, f"{mask_owner}_mask_dilate_guide_label", guide_label)
         slider.valueChanged.emit(slider.value())
         mask_layout.addLayout(row)
         mask_layout.addWidget(slider)
+        mask_layout.addWidget(guide_label)
         layout.addWidget(mask_group)
         return container
 
@@ -735,9 +745,24 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         if self.stacked_widget.currentIndex() == 0:
             self._animate_to_content_height()
 
+    def _update_mask_dilate_guide(self, owner: str, value: int) -> None:
+        guide_label = getattr(self, f"{owner}_mask_dilate_guide_label", None)
+        recommended = self._mask_dilate_recommended.get(owner)
+        if guide_label is None or recommended is None:
+            return
+        if value < recommended:
+            text = self.tr("🔺 当前 {0}，低于推荐值 {1}：有残留或白边可调大 1~2 档").format(value, recommended)
+        elif value > recommended:
+            text = self.tr("🔻 当前 {0}，高于推荐值 {1}：画面抹糊或误删可调小 1~2 档").format(value, recommended)
+        else:
+            text = self.tr("💡 当前为推荐值 {0}：边缘残留可调大，画面抹糊可调小").format(recommended)
+        guide_label.setText(text)
+        guide_label.setStyleSheet("color: #5dade2; background: transparent;")
+
     def _update_mask_dilate_default(self, model_name: str) -> None:
         default = get_default_mask_dilate(model_name)
         for owner in ("image", "video"):
+            self._mask_dilate_recommended[owner] = default
             slider = getattr(self, f"{owner}_mask_dilate_slider", None)
             value_label = getattr(self, f"{owner}_mask_dilate_value_label", None)
             if slider is not None:
@@ -746,6 +771,7 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
                 slider.blockSignals(False)
             if value_label is not None:
                 value_label.setText(str(default))
+            self._update_mask_dilate_guide(owner, default)
         watermark_remove_params.set_param("model.mask_dilate", default)
 
     def _build_video_speed_params(self) -> QWidget:
