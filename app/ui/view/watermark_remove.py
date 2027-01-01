@@ -40,7 +40,8 @@ from app.license.globals import feature_gate
 from app.ui.common.model_capabilities import ModelExecutionMode, effective_execution_mode, get_model_capabilities
 from app.algorithms.visible_watermark_removal.params_config import DEFAULT_MASK_DILATE, get_default_mask_dilate
 from app.ui.common.model_cards import build_model_card
-from app.ui.common.model_profiles import iter_placements
+from app.ui.common.model_profiles import IMAGE_COMPLEXITY_TIERS, iter_placements
+from app.ui.widgets.fluent_tier_selector import FluentTierSelectorCard
 
 
 watermark_remove_params = LayeredTaskParams(params=WatermarkRemoveUIParams())
@@ -245,6 +246,7 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         main_layout.addWidget(tab_widget)
 
         self.skip_detection_mode = False
+        self.image_complexity_tier = "all"
         self._mask_dilate_recommended: dict[str, int] = {}
         self.skip_detection_card = QFrame()
         self.skip_detection_card.setObjectName("skipDetectionCard")
@@ -297,6 +299,9 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         skip_card_layout.addWidget(text_widget, 1)
         skip_card_layout.addWidget(self.skip_detection_switch)
         main_layout.addWidget(self.skip_detection_card)
+
+        self.complexity_tier_card = self._build_complexity_tier_selector()
+        main_layout.addWidget(self.complexity_tier_card)
 
         self.stacked_widget = QStackedWidget()
         main_layout.addWidget(self.stacked_widget)
@@ -523,6 +528,11 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         h_layout.addWidget(title_label)
         h_layout.addWidget(line, 1)
         return header
+
+    def _build_complexity_tier_selector(self) -> QFrame:
+        card = FluentTierSelectorCard(IMAGE_COMPLEXITY_TIERS, tuple(IMAGE_COMPLEXITY_TIERS.keys()), parent=self)
+        card.tier_changed.connect(self.set_image_complexity_tier)
+        return card
 
     def _build_mask_dilate_params(self, mask_owner: str = "image") -> QWidget:
         container = QFrame()
@@ -1204,10 +1214,54 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
         for card in self.image_extra_cards:
             card.setVisible(visible)
 
+    def _update_complexity_tier_visibility(self):
+        self.complexity_tier_card.setVisible(self.stacked_widget.currentIndex() == 0 and not self.skip_detection_mode)
+
+    def set_image_complexity_tier(self, tier_key: str):
+        if tier_key not in IMAGE_COMPLEXITY_TIERS:
+            return
+        self.image_complexity_tier = tier_key
+        self.complexity_tier_card.set_active_index(tuple(IMAGE_COMPLEXITY_TIERS).index(tier_key))
+        self._apply_image_tier_filter()
+
+    def _apply_image_tier_filter(self):
+        if self.skip_detection_mode:
+            return
+        tier_key = self.image_complexity_tier
+        tier_info = IMAGE_COMPLEXITY_TIERS.get(tier_key, IMAGE_COMPLEXITY_TIERS["all"])
+        tier_models = set(tier_info["models"])
+        if tier_key == "all":
+            visible_cards = [
+                card for card in self.image_cards
+                if (card in self.image_primary_cards or self.image_models_expanded)
+                and get_model_capabilities(card.get_name()).supports_detection_repair
+            ]
+            self.image_more_button.setVisible(True)
+        else:
+            visible_cards = [
+                card for card in self.image_cards
+                if card.get_name() in tier_models
+                and get_model_capabilities(card.get_name()).supports_detection_repair
+            ]
+            self.image_more_button.hide()
+        for card in self.image_cards:
+            card.setVisible(card in visible_cards)
+        selected_card = next((card for card in visible_cards if card.is_selected), None)
+        if selected_card is None:
+            selected_card = next((card for card in visible_cards if card.is_interactive()), None)
+        if selected_card is not None:
+            for card in self.image_cards:
+                card.set_selected(card is selected_card)
+            self.model_name.emit(selected_card.get_name())
+        self.image_cards_widget.layout().invalidate()
+        self.image_cards_widget.layout().activate()
+        self._animate_to_content_height()
+
     def set_skip_detection_mode(self, checked: bool):
         self.skip_detection_mode = bool(checked)
         watermark_remove_params.set_param("model.skip_watermark_detection", bool(checked))
         self.skip_detection_prompt_widget.setVisible(bool(checked))
+        self._update_complexity_tier_visibility()
         if checked:
             self.skip_mode_badge.setText(self.tr("已开启 · 免检测"))
             self.skip_mode_badge.setStyleSheet("color: #ffffff; background: #2563eb; border-radius: 5px; padding: 2px 6px;")
@@ -1230,20 +1284,8 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
             self.skip_mode_badge.setStyleSheet("color: #475569; background: #e2e8f0; border-radius: 5px; padding: 2px 6px;")
             self.skip_mode_desc.setText(self.tr("关闭时显示常规消除模型，需配合下方水印检测使用"))
             self.image_skipped_notice.hide()
-            for card in self.image_cards:
-                card.setVisible(
-                    card in self.image_primary_cards
-                    and get_model_capabilities(card.get_name()).supports_detection_repair
-                )
-            self.image_more_button.show()
-            self._set_extra_image_models_visible(False)
             self.image_mask_dilation_widget.setVisible(True)
-            selected_card = next((card for card in self.image_cards if card.is_selected), None)
-            selected_card = selected_card or next((card for card in self.image_primary_cards if card.is_interactive()), None)
-            if selected_card:
-                for card in self.image_cards:
-                    card.set_selected(card is selected_card)
-                self.model_name.emit(selected_card.get_name())
+            self._apply_image_tier_filter()
         self.skip_detection_mode_changed.emit(bool(checked))
         self.image_cards_widget.layout().invalidate()
         self.image_cards_widget.layout().activate()
@@ -1275,9 +1317,13 @@ class WatermarkRemoveStyleCard(HeaderCardWidget):
     def on_tab_changed(self, index, checked):
         if not checked:
             return
+        self.stacked_widget.setCurrentIndex(index)
         self.skip_detection_card.setVisible(index == 0)
         self.image_skipped_notice.setVisible(index == 0 and self.skip_detection_mode)
-        self.stacked_widget.setCurrentIndex(index)
+        self._update_complexity_tier_visibility()
+        if index == 0 and not self.skip_detection_mode:
+            self._apply_image_tier_filter()
+            return
         target_pool = self._card_pool(index)
         if target_pool:
             self.on_card_clicked(target_pool[0])

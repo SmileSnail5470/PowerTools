@@ -102,6 +102,46 @@ def _create_model_placement_instance(
     )
 
 
+IMAGE_COMPLEXITY_TIERS: dict[str, dict[str, Any]] = {
+    "all": {
+        "label": "全量",
+        "badge": "全部模型",
+        "hint": "保持当前全部模型卡片状态",
+        "accent": "#0F6CBD",
+        "accent_rgb": (15, 108, 189),
+        "accent_soft": "#E8F2FF",
+        "models": (),
+    },
+    "precision": {
+        "label": "深度精修",
+        "badge": "效果最佳",
+        "hint": "优先显示高保真与复杂场景重绘模型",
+        "accent": "#5B5FC7",
+        "accent_rgb": (91, 95, 199),
+        "accent_soft": "#EEEEFD",
+        "models": ("precision_edit", "general_edit"),
+    },
+    "fast": {
+        "label": "快速高质",
+        "badge": "日常首选",
+        "hint": "兼顾修复自然度与处理速度的常用模型",
+        "accent": "#0078D4",
+        "accent_rgb": (0, 120, 212),
+        "accent_soft": "#E6F4FF",
+        "models": ("natural_removal", "object_removal"),
+    },
+    "light": {
+        "label": "轻量备选",
+        "badge": "轻量高效",
+        "hint": "低资源占用，适合简单水印快速清理",
+        "accent": "#0D9488",
+        "accent_rgb": (13, 148, 136),
+        "accent_soft": "#E6F7F5",
+        "models": ("coordfill", "patchwiper", "lama", "emdf", "grig"),
+    },
+}
+
+
 MODEL_PROFILES: dict[str, ModelProfile] = {
     # ================= 水印移除：图片模型 =================
     "precision_edit": ModelProfile(
