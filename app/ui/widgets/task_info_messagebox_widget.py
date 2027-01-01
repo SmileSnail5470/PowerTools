@@ -77,6 +77,7 @@ class TaskInfoMessageBox(MessageBoxBase):
             "frame_by_frame":   "逐帧检测",
             "general_edit":     "智能重绘",
             "object_removal":   "智能消除",
+            "natural_removal":  "自然消除",
             "patchwiper":       "细节增强",
             "emdf":             "自适应修补",
             "image_restoration":"智能修补",
@@ -145,7 +146,7 @@ class TaskInfoMessageBox(MessageBoxBase):
             params.append((self.tr("水印类型"), p.model.restoration_watermark_type))
             if p.model.restoration_prompt:
                 params.append((self.tr("自定义提示词"), p.model.restoration_prompt))
-        elif p.model.model_name in ["general_edit", "object_removal"]:
+        elif p.model.model_name in ["general_edit", "object_removal", "natural_removal"]:
             params.append((self.tr("高质量修复"), str(p.model.enable_high_res_title)))
             if execution_mode == ModelExecutionMode.DETECT_AND_REPAIR:
                 params.append((self.tr("Mask 扩张系数"), str(mask_dilate)))

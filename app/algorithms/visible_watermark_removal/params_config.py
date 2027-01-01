@@ -12,6 +12,7 @@ class InpaintModelPaths:
     grig_onnx_path: str
     general_edit_onnx_dir: str
     object_remove_onnx_dir: str = "",
+    natural_removal_onnx_dir: str = "",
     precision_edit_onnx_dir: str = "",
 
 
@@ -85,6 +86,7 @@ MASK_DILATE_DEFAULTS: dict[str, int] = {
     "coordfill": 8,
     "patchwiper": 4,
     "object_removal": 2,
+    "natural_removal": 2,
     "general_edit": 2,
     "video_engine": 2,
     "ppt": 2,

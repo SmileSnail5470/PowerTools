@@ -129,6 +129,7 @@ class WatermarkInpaint():
             general_edit_onnx_dir="",
             image_restoration_onnx_dir="",
             object_remove_onnx_dir="",
+            natural_removal_onnx_dir="",
             precision_edit_onnx_dir="",
             restoration_prompt="",
             skip_detection_prompt: str | None = None,
@@ -147,6 +148,7 @@ class WatermarkInpaint():
         self.general_edit_onnx_dir = general_edit_onnx_dir
         self.image_restoration_onnx_dir = image_restoration_onnx_dir
         self.object_remove_onnx_dir = object_remove_onnx_dir
+        self.natural_removal_onnx_dir = natural_removal_onnx_dir
         self.precision_edit_onnx_dir = precision_edit_onnx_dir
         self.restoration_prompt = restoration_prompt
         self.skip_detection_prompt = skip_detection_prompt
@@ -264,6 +266,18 @@ class WatermarkInpaint():
         )
         return result  # [H, W, 3] 0~255 uint8 RGB
 
+    def _process_image_with_natural_removal(self, image_path):
+        natural_removal_inpaint = create_object_remove_inference(
+            "image/version_2",
+            model_dir=self.natural_removal_onnx_dir,
+            dilate_num=self.dilate_num,
+        )
+        result = natural_removal_inpaint.infer(
+            input_path=image_path,
+            mask=self.mask,
+        )
+        return result  # [H, W, 3] 0~255 uint8 RGB
+
     def _process_image_with_lama(self, image_path):
         lama_inpaint = LamaInpaint()
         lama_inpaint.prepare(onnx_path=self.lama_onnx_path)
@@ -361,6 +375,8 @@ class WatermarkInpaint():
             img = self._process_image_with_image_restoration(image_path=image_path)
         elif self.model_type == "object_removal":
             img = self._process_image_with_object_removal(image_path=image_path)
+        elif self.model_type == "natural_removal":
+            img = self._process_image_with_natural_removal(image_path=image_path)
         elif self.model_type == "precision_edit":
             img = self._process_image_with_precision_edit(image_path=image_path)
         else:
@@ -521,6 +537,7 @@ class ImageWatermarkRemove():
             grig_onnx_path=inp.grig_onnx_path,
             general_edit_onnx_dir=inp.general_edit_onnx_dir,
             object_remove_onnx_dir=inp.object_remove_onnx_dir,
+            natural_removal_onnx_dir=inp.natural_removal_onnx_dir,
             precision_edit_onnx_dir=inp.precision_edit_onnx_dir,
             model_type=msk.refine_type,
             dilate_num=msk.dilate_num,

@@ -163,6 +163,7 @@ class WatermarkRemoveWork(BaseWorker):
         precision_edit_dir = os.path.join(self.deps_path, _resolve_hardware_variant(), "image_edit", "precision_edit")
         image_restoration_dir = os.path.join(self.deps_path, _resolve_hardware_variant(), "image_restoration", "general_restoration")
         object_remove_dir = os.path.join(self.deps_path, _resolve_hardware_variant(), "image_edit", "object_remove")
+        natural_removal_dir = os.path.join(self.deps_path, _resolve_hardware_variant(), "image_edit", "natural_removal")
         if p._feature_name_ is not None:
             os.environ["_feature_name_"] = p._feature_name_
         if "POWERTOOLS_TMPE_DIR" not in os.environ:
@@ -182,6 +183,7 @@ class WatermarkRemoveWork(BaseWorker):
             grig_onnx_path=os.path.join(onnx_model_dir, "grig_inpaint.encmodel"),
             general_edit_onnx_dir=general_edit_dir,
             object_remove_onnx_dir=object_remove_dir,
+            natural_removal_onnx_dir=natural_removal_dir,
             precision_edit_onnx_dir=precision_edit_dir,
         )
         detect = p.detect

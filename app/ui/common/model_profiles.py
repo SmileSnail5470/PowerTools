@@ -64,21 +64,19 @@ class ModelProfile:
         return presentation
 
     def tooltip(self, capability_key: str | None = None, media: str | None = None, tab: str | None = None) -> str:
-        presentation = self.presentation_for(capability_key, media, tab)
-        lines = [presentation.get("description", self.description)]
+        lines = []
+        if self.watermark_types:
+            lines.append("水印类型：" + "、".join(self.watermark_types))
         if self.suitable:
             lines.append("适合：" + "、".join(self.suitable))
         if self.unsuitable:
             lines.append("不适合：" + "、".join(self.unsuitable))
-        meta = []
         if self.speed:
-            meta.append(f"速度：{self.speed}")
+            lines.append(f"速度：{self.speed}")
         if self.quality:
-            meta.append(f"效果：{self.quality}")
+            lines.append(f"效果：{self.quality}")
         if self.vram:
-            meta.append(f"显存：{self.vram}")
-        if meta:
-            lines.append(" | ".join(meta))
+            lines.append(f"显存：{self.vram}")
         return "\n".join(lines)
 
 
@@ -109,16 +107,16 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
     "precision_edit": ModelProfile(
         model_name="precision_edit",
         title="精准修复",
-        description="高质量，精细修复",
+        description="任意复杂水印，精细保真",
         icon="🎯",
         color="#f97316",
-        badge="效果推荐",
-        suitable=("复杂水印", "高质量要求"),
-        unsuitable=("追求极速处理",),
-        watermark_types=("文字", "Logo", "复杂水印"),
-        speed="慢",
-        quality="很高",
-        vram="",
+        badge="效果最佳",
+        suitable=("任意复杂水印", "叠加物体/人像", "高保真要求"),
+        unsuitable=(),
+        watermark_types=("文字", "Logo", "字幕", "复杂叠加"),
+        speed="很慢【CPU 20+分钟·GPU 2-3分钟】",
+        quality="极高",
+        vram="自适应·较高",
         supports_detection_repair=True,
         supports_end_to_end=True,
         placements=(
@@ -146,16 +144,15 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
     "general_edit": ModelProfile(
         model_name="general_edit",
         title="智能重绘",
-        description="通用修复，复杂场景适用",
+        description="复杂场景重绘，比精准快",
         icon="✨",
         color="#667eea",
-        badge="效果推荐",
-        suitable=("复杂水印", "通用修复"),
-        unsuitable=("追求极速处理",),
-        watermark_types=("文字", "Logo", "复杂水印"),
-        speed="慢",
+        suitable=("复杂水印/叠加物体", "需重建背景"),
+        unsuitable=(),
+        watermark_types=("文字", "Logo", "字幕", "复杂叠加"),
+        speed="慢【CPU 3-5分钟·GPU 30秒左右】",
         quality="高",
-        vram="",
+        vram="自适应·较高",
         supports_detection_repair=True,
         supports_end_to_end=True,
         placements=(
@@ -180,19 +177,45 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
             ),
         ),
     ),
+    "natural_removal": ModelProfile(
+        model_name="natural_removal",
+        title="自然无痕",
+        description="多数场景自然融合",
+        icon="🪄",
+        color="#38bdf8",
+        badge="日常首选",
+        suitable=("文字水印", "Logo", "常见纹理/人像背景"),
+        unsuitable=("极复杂叠加水印", "大面积遮挡"),
+        watermark_types=("文字", "Logo", "半透明"),
+        speed="快【CPU 30秒左右·GPU 几秒】",
+        quality="较高",
+        vram="自适应·中",
+        supports_detection_repair=True,
+        supports_end_to_end=False,
+        placements=(
+            _create_model_placement_instance(
+                capability="watermark_remove",
+                media="image",
+                tab="image",
+                order=25,
+                primary=True,
+                show_card=True,
+                model_dirs=("visible_watermark_removal", "object_segmentation", "image_edit/natural_removal"),
+            ),
+        ),
+    ),
     "object_removal": ModelProfile(
         model_name="object_removal",
-        title="智能消除",
-        description="精准消除，速度快",
+        title="通用快消",
+        description="水印/物体通用快清",
         icon="🧽",
         color="#e3fb93",
-        badge="小于 8G 显存推荐",
-        suitable=("文字水印", "Logo", "人像/毛发背景", "低显存设备"),
-        unsuitable=(),
+        suitable=("文字水印", "Logo/图标", "独立物体遮挡"),
+        unsuitable=("极复杂叠加水印", "大面积高细节纹理"),
         watermark_types=("文字", "Logo", "半透明"),
-        speed="快",
-        quality="高",
-        vram="",
+        speed="快【CPU 30秒左右·GPU 几秒】",
+        quality="较高",
+        vram="自适应·中",
         supports_detection_repair=True,
         supports_end_to_end=False,
         placements=(
@@ -210,15 +233,15 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
     "coordfill": ModelProfile(
         model_name="coordfill",
         title="快速填充",
-        description="简单背景，极速处理",
+        description="纯色/简单背景适用",
         icon="🪣",
         color="#fbc2eb",
         suitable=("纯色/简单背景", "小面积水印"),
-        unsuitable=("复杂纹理背景", "大面积水印"),
+        unsuitable=("复杂纹理背景", "大面积/密集文字"),
         watermark_types=("文字", "Logo"),
-        speed="极快",
-        quality="标准",
-        vram="低显存",
+        speed="极快【CPU 几秒·GPU 几百毫秒】",
+        quality="基础",
+        vram="自适应·低",
         supports_detection_repair=True,
         supports_end_to_end=False,
         placements=(
@@ -227,7 +250,7 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
                 media="image",
                 tab="image",
                 order=40,
-                primary=True,
+                primary=False,
                 show_card=True,
                 model_dirs=(),
             ),
@@ -235,16 +258,16 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
     ),
     "patchwiper": ModelProfile(
         model_name="patchwiper",
-        title="细节增强",
-        description="细节重建，不适合字幕",
+        title="纹理补缺",
+        description="小面积纹理，不适合字幕",
         icon="✏️",
         color="#4facfe",
-        suitable=("纹理细节重建", "Logo/图案水印"),
-        unsuitable=("文字/字幕水印", "大面积水印"),
-        watermark_types=("Logo", "纹理"),
-        speed="快",
-        quality="标准",
-        vram="低显存",
+        suitable=("小面积图案/重复纹理",),
+        unsuitable=("文字/字幕", "复杂或大面积水印"),
+        watermark_types=("文字", "Logo"),
+        speed="极快【CPU 几秒·GPU 1秒左右】",
+        quality="基础",
+        vram="自适应·低",
         supports_detection_repair=True,
         supports_end_to_end=False,
         placements=(
@@ -261,16 +284,16 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
     ),
     "lama": ModelProfile(
         model_name="lama",
-        title="自然保守",
-        description="自然衔接，保留不足",
+        title="平滑修补",
+        description="平滑过渡，简单背景小水印",
         icon="🍃",
         color="#84fab0",
-        suitable=("自然背景", "小面积水印"),
-        unsuitable=("文字/字幕水印", "大面积水印"),
+        suitable=("纯色/平滑背景", "小面积水印"),
+        unsuitable=("文字/字幕水印", "高细节纹理", "大面积水印"),
         watermark_types=("文字", "Logo"),
-        speed="快",
-        quality="标准",
-        vram="低显存",
+        speed="极快【CPU 几秒·GPU 几百毫秒】",
+        quality="基础",
+        vram="自适应·低",
         supports_detection_repair=True,
         supports_end_to_end=False,
         placements=(
@@ -287,16 +310,16 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
     ),
     "emdf": ModelProfile(
         model_name="emdf",
-        title="自适应修补",
-        description="稳定修补，细节易失",
+        title="稳定修补",
+        description="轻量稳定，细节易丢失",
         icon="🧠",
         color="#f093fb",
-        suitable=("中等复杂度背景", "稳定修补"),
-        unsuitable=("高细节纹理", "文字密集场景"),
+        suitable=("中等复杂度背景", "小到中等面积水印"),
+        unsuitable=("高细节纹理", "文字密集场景", "大面积遮挡"),
         watermark_types=("文字", "Logo"),
-        speed="中",
-        quality="标准",
-        vram="低显存",
+        speed="极快【CPU 几秒·GPU 1秒左右】",
+        quality="基础",
+        vram="自适应·低",
         supports_detection_repair=True,
         supports_end_to_end=False,
         placements=(
@@ -313,16 +336,16 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
     ),
     "grig": ModelProfile(
         model_name="grig",
-        title="平衡修复",
+        title="结构修补",
         description="结构稳定，处理快",
         icon="⚖️",
         color="#a18cd1",
-        suitable=("结构/几何背景", "均衡速度与效果"),
-        unsuitable=("高细节纹理",),
+        suitable=("结构/几何背景", "线性纹理"),
+        unsuitable=("高细节纹理", "复杂水印"),
         watermark_types=("文字", "Logo"),
-        speed="快",
-        quality="标准",
-        vram="低显存",
+        speed="极快【CPU 几秒·GPU 几百毫秒】",
+        quality="基础",
+        vram="自适应·低",
         supports_detection_repair=True,
         supports_end_to_end=False,
         placements=(
@@ -346,7 +369,7 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
         suitable=("文档/截图", "免检测端到端修复"),
         unsuitable=("追求极速处理",),
         watermark_types=("文档文字", "复杂水印"),
-        speed="慢",
+        speed="慢【CPU 30+分钟·GPU 2-5分钟】",
         quality="高",
         vram="中高显存",
         supports_detection_repair=False,
@@ -381,10 +404,10 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
         icon="🧼",
         color="#edf108",
         badge="速度快、效果好",
-        suitable=("动态视频水印", "平衡速度与质量"),
+        suitable=("动态/静态视频水印", "平衡速度与质量"),
         unsuitable=(),
-        watermark_types=("文字", "Logo", "动态水印"),
-        speed="中",
+        watermark_types=("文字", "Logo", "动态/静态水印"),
+        speed="中【GPU 1-2s/帧】",
         quality="高",
         vram="中显存",
         placements=(
@@ -409,7 +432,7 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
         suitable=("静态/半静态水印", "低显存设备"),
         unsuitable=("高速运动场景",),
         watermark_types=("文字", "Logo", "静态水印"),
-        speed="中",
+        speed="中【GPU 1s/帧左右】",
         quality="标准",
         vram="低显存",
         placements=(
@@ -443,7 +466,7 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
         suitable=("动态视频水印", "抗闪烁要求"),
         unsuitable=(),
         watermark_types=("文字", "Logo", "动态水印"),
-        speed="中",
+        speed="中【GPU 1s/帧左右】",
         quality="标准",
         vram="低显存",
         placements=(
@@ -467,7 +490,7 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
         color="#84fab0",
         suitable=("低分辨率图片", "超分辨率放大"),
         unsuitable=("追求极速处理",),
-        speed="慢",
+        speed="慢【CPU 几分钟·GPU 几十秒】",
         quality="高",
         vram="中高显存",
         placements=(
@@ -490,7 +513,7 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
         color="#4facfe",
         suitable=("通用文字识别", "中英文文档/截图"),
         unsuitable=(),
-        speed="快",
+        speed="快【CPU 1秒左右·GPU 几百毫秒】",
         quality="标准",
         vram="低显存",
         placements=(
@@ -511,9 +534,10 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
         description="添加后建议提取验证",
         icon="🧩",
         color="#fa709a",
+        badge="推荐",
         suitable=("盲水印添加", "稳定可靠优先"),
         unsuitable=(),
-        speed="中",
+        speed="中【CPU 几百毫秒/帧左右】",
         quality="标准",
         vram="低显存",
         placements=(
@@ -545,7 +569,7 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
         color="#84fab0",
         suitable=("盲水印添加", "质量优先"),
         unsuitable=(),
-        speed="中",
+        speed="中【CPU 几百毫秒/帧左右】",
         quality="高",
         vram="低显存",
         placements=(
@@ -577,9 +601,9 @@ MODEL_PROFILES: dict[str, ModelProfile] = {
         color="#8b5cf6",
         suitable=("盲水印/暗印去除",),
         unsuitable=(),
-        speed="慢",
-        quality="高",
-        vram="中高显存",
+        speed="慢【CPU 几分钟-几十分钟·GPU 几十秒】",
+        quality="中等",
+        vram="中低显存",
         placements=(
             _create_model_placement_instance(
                 capability="blind_watermark_remove",
