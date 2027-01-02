@@ -511,15 +511,26 @@ class OutpaintCanvasWidget(QWidget):
 
 
 class OutpaintCompareWidget(QWidget):
+    _HANDLE_RADIUS = 17
+    _HIT_RADIUS = 20
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setMouseTracking(True)
         self._dragging = False
+        self._press_pos = None
+        self._press_percent = 50.0
 
     def _divider_pos(self):
-        state = outpaint_state
-        pos = clamp(state.compare["pos"], 4, 96)
-        return pos
+        return clamp(outpaint_state.compare["pos"], 0, 100)
+
+    def _handle_coord(self):
+        rect = self.rect()
+        vertical = outpaint_state.compare["dir"] == "vertical"
+        length = rect.width() if vertical else rect.height()
+        coord = length * self._divider_pos() / 100
+        margin = min(self._HANDLE_RADIUS, length / 2)
+        return clamp(coord, margin, length - margin)
 
     def paintEvent(self, event):
         state = outpaint_state
@@ -544,35 +555,36 @@ class OutpaintCompareWidget(QWidget):
         painter.restore()
 
         # Divider
+        handle_coord = self._handle_coord()
         painter.setPen(QPen(QColor(0, 0, 0, 40), 3))
         if state.compare["dir"] == "vertical":
             x = rect.width() * pos / 100
             painter.drawLine(x, 0, x, rect.height())
             painter.setPen(QPen(QColor("#ffffff"), 2))
             painter.drawLine(x, 0, x, rect.height())
-            handle = QPointF(x, rect.height() / 2)
+            handle = QPointF(handle_coord, rect.height() / 2)
         else:
             y = rect.height() * pos / 100
             painter.drawLine(0, y, rect.width(), y)
             painter.setPen(QPen(QColor("#ffffff"), 2))
             painter.drawLine(0, y, rect.width(), y)
-            handle = QPointF(rect.width() / 2, y)
+            handle = QPointF(rect.width() / 2, handle_coord)
         painter.setPen(QPen(QColor(0, 0, 0, 30), 1))
         painter.setBrush(QColor("#ffffff"))
-        painter.drawEllipse(handle, 17, 17)
+        painter.drawEllipse(handle, self._HANDLE_RADIUS, self._HANDLE_RADIUS)
         painter.setPen(QPen(QColor(_TEXT_2), 1.8))
         if state.compare["dir"] == "vertical":
             painter.drawLine(handle.x() - 6, handle.y(), handle.x() + 6, handle.y())
-            painter.drawLine(handle.x() - 9, handle.y() - 4, handle.x() - 5, handle.y())
-            painter.drawLine(handle.x() - 9, handle.y() + 4, handle.x() - 5, handle.y())
-            painter.drawLine(handle.x() + 9, handle.y() - 4, handle.x() + 5, handle.y())
-            painter.drawLine(handle.x() + 9, handle.y() + 4, handle.x() + 5, handle.y())
+            painter.drawLine(handle.x() - 9, handle.y(), handle.x() - 5, handle.y() - 4)
+            painter.drawLine(handle.x() - 9, handle.y(), handle.x() - 5, handle.y() + 4)
+            painter.drawLine(handle.x() + 9, handle.y(), handle.x() + 5, handle.y() - 4)
+            painter.drawLine(handle.x() + 9, handle.y(), handle.x() + 5, handle.y() + 4)
         else:
             painter.drawLine(handle.x(), handle.y() - 6, handle.x(), handle.y() + 6)
-            painter.drawLine(handle.x() - 4, handle.y() - 9, handle.x(), handle.y() - 5)
-            painter.drawLine(handle.x() + 4, handle.y() - 9, handle.x(), handle.y() - 5)
-            painter.drawLine(handle.x() - 4, handle.y() + 9, handle.x(), handle.y() + 5)
-            painter.drawLine(handle.x() + 4, handle.y() + 9, handle.x(), handle.y() + 5)
+            painter.drawLine(handle.x(), handle.y() - 9, handle.x() - 4, handle.y() - 5)
+            painter.drawLine(handle.x(), handle.y() - 9, handle.x() + 4, handle.y() - 5)
+            painter.drawLine(handle.x(), handle.y() + 9, handle.x() - 4, handle.y() + 5)
+            painter.drawLine(handle.x(), handle.y() + 9, handle.x() + 4, handle.y() + 5)
 
         # Tags
         painter.setPen(Qt.NoPen)
@@ -591,19 +603,19 @@ class OutpaintCompareWidget(QWidget):
         painter.end()
 
     def _near_divider(self, pos):
-        state = outpaint_state
-        pos_value = self._divider_pos()
-        if state.compare["dir"] == "vertical":
-            return abs(pos.x() - self.width() * pos_value / 100) <= 18
-        return abs(pos.y() - self.height() * pos_value / 100) <= 18
+        coord = self._handle_coord()
+        if outpaint_state.compare["dir"] == "vertical":
+            return abs(pos.x() - coord) <= self._HIT_RADIUS
+        return abs(pos.y() - coord) <= self._HIT_RADIUS
 
     def mousePressEvent(self, event):
-        if not self._near_divider(event.position()):
+        if event.button() != Qt.LeftButton or not self._near_divider(event.position()):
             return
         self._dragging = True
+        self._press_pos = event.position()
+        self._press_percent = self._divider_pos()
         self.grabMouse()
         self.setCursor(Qt.ClosedHandCursor)
-        self._update_pos(event.position())
         event.accept()
 
     def mouseMoveEvent(self, event):
@@ -618,16 +630,17 @@ class OutpaintCompareWidget(QWidget):
         if not self._dragging:
             return
         self._dragging = False
+        self._press_pos = None
         self.releaseMouse()
         self.setCursor(Qt.ArrowCursor)
 
     def _update_pos(self, pos):
         state = outpaint_state
-        if state.compare["dir"] == "vertical":
-            value = pos.x() / max(1, self.width()) * 100
-        else:
-            value = pos.y() / max(1, self.height()) * 100
-        state.compare["pos"] = clamp(value, 4, 96)
+        vertical = state.compare["dir"] == "vertical"
+        length = max(1, self.width() if vertical else self.height())
+        delta = (pos.x() - self._press_pos.x()) if vertical else (pos.y() - self._press_pos.y())
+        value = self._press_percent + delta / length * 100
+        state.compare["pos"] = clamp(value, 0, 100)
         self.update()
 
 
@@ -780,7 +793,10 @@ class OutpaintStage(QWidget):
         super().resizeEvent(event)
         self.resize_overlay()
         outpaint_state.stage_size = (self.width(), self.height())
-        self.parentWidget().layout_canvas(center=True)
+        if outpaint_state.view == "compare" and outpaint_state.has_result:
+            self.parentWidget().layout_compare()
+        else:
+            self.parentWidget().layout_canvas(center=True)
 
     def settle_canvas(self):
         state = outpaint_state
@@ -869,7 +885,10 @@ class OutpaintPreviewWidget(QWidget):
 
     def _on_state_changed(self, key: str):
         if key == "zoom":
-            self.layout_canvas(center=True)
+            if outpaint_state.view == "compare" and outpaint_state.has_result:
+                self.layout_compare()
+            else:
+                self.layout_canvas(center=True)
             self.center_scroll()
         elif key == "mode":
             self.stage.empty.sync()
