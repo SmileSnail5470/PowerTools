@@ -705,7 +705,6 @@ def general_session(
     graph_optimization_level: str = "all",
     enable_cpu_mem_arena: bool = True,
     enable_mem_pattern: bool = False,
-    optimized_model_path: str | None = None,
     log_severity_level: int = 2,
     free_dim_overrides: dict[str, int] | None = None,
     use_env_allocators: bool = True,
@@ -731,8 +730,6 @@ def general_session(
     options.inter_op_num_threads = int(inter_op_num_threads)
     options.enable_cpu_mem_arena = bool(enable_cpu_mem_arena)
     options.enable_mem_pattern = bool(enable_mem_pattern)
-    if optimized_model_path:
-        options.optimized_model_filepath = str(optimized_model_path)
     for name, value in (free_dim_overrides or {}).items():
         options.add_free_dimension_override_by_name(name, int(value))
     return options
