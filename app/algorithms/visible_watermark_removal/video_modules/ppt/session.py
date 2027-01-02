@@ -25,7 +25,7 @@ STAGES = {
     "img_propagation": ("pp_img_prop_step",),
     "inpaint": ("pp_encoder", "pp_backward_step", "pp_forward_step", "pp_transformer"),
 }
-WEIGHT_SUFFIXES = (".encmodel", ".onnx")
+WEIGHT_SUFFIXES = (".encmodel",)
 
 
 def resolve_model_dir(onnx_paths):

@@ -10,12 +10,12 @@ from app.hal.bootstrap import bootstrap as _hal_bootstrap
 _hal_bootstrap()
 import numpy as np
 import onnxruntime as ort
-import app.library._model_loader as model_loader
+from app.algorithms.private import session_loader as _session_loader
 from app.hal.runtime import get_runtime
 from app.ui.common.config import cfg
 from app.algorithms.hardware_info import set_x64quantprecision
 try:
-    import cupy
+    import cupy  # type: ignore
 except Exception:
     pass
 
@@ -650,19 +650,14 @@ def general_inference_session(model_path: str, sess_options, providers, provider
             raw_data = json.load(f)
         license_json = json.dumps(raw_data)
         providers, provider_options = get_runtime().prepare_session(model_path, sess_options, providers, provider_options)
-        old_cwd = os.getcwd()
-        os.chdir(os.path.dirname(model_path))
-        try:
-            sess = model_loader.load_model_auto(
-                model_path,
-                model_name,
-                license_json,
-                session_options=sess_options,
-                providers=providers,
-                provider_options=provider_options
-            )
-        finally:
-            os.chdir(old_cwd)
+        sess = _session_loader.load_session(
+            model_path,
+            model_name,
+            license_json,
+            sess_options=sess_options,
+            providers=providers,
+            provider_options=provider_options,
+        )
         wrapped = IOBindingSession(sess)
         _SESSION_CACHE[cache_key] = wrapped
         return wrapped
